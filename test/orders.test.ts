@@ -26,6 +26,8 @@ async function reachableAll() {
   await s.recipe.state(SHUTTER.id, { reachable: true, position: 100 });
   await s.recipe.state(GATE.id, { reachable: true, gate: "closed" });
   await until(() => reachable(light) && reachable(shutter) && reachable(gate), 8000, "all reachable");
+  // Let the bridge finish mirroring these states: a late mirror would undo what a test sets.
+  await until(() => !onOff() && lift(shutter) === 0 && lift(gate) === 10000, 8000, "states mirrored");
 }
 
 beforeAll(async () => {
@@ -41,6 +43,11 @@ beforeAll(async () => {
   light = await endpointOf(peer, "OnOffLight");
   shutter = await endpointOf(peer, "WindowCovering");
   gate = [...peer.endpoints].filter((e) => e.type.name.includes("WindowCovering"))[1] as unknown as Ep;
+  // the controller's subscription is live once it hears a change
+  await s.recipe.state(LIGHT.id, { reachable: true, on: true });
+  await until(() => onOff(), 15000, "subscription");
+  await s.recipe.state(LIGHT.id, { reachable: true, on: false });
+  await until(() => !onOff(), 15000, "subscription");
 });
 
 afterAll(async () => {
@@ -60,7 +67,7 @@ describe("lights and plugs: explicit orders only (FR1)", () => {
     await commands(light, OnOffClient).on!();
     await commands(light, OnOffClient).on!();
     expect(sent()).toEqual(["on", "on"]);
-    expect(onOff()).toBe(true);
+    await until(() => onOff()); // the controller hears the new state through its subscription
   });
 
   it("Toggle while the recipe says on sends `off`", async () => {

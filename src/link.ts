@@ -88,7 +88,7 @@ export class Link extends EventEmitter implements Orders {
     try {
       if (topic === `${BASE}/sowel/state`) this.sowelOnline = text === "online";
       else if (topic === `${BASE}/equipments`) this.onEquipments(text);
-      else if (parts.length === 3 && parts[2] === "response") this.onResponse(parts[1]!, text);
+      else if (parts.length === 3 && parts[2] === "response") return this.onResponse(parts[1]!, text); // changes no state: no refresh
       else if (parts.length === 2 && ID.test(parts[1]!)) this.onState(parts[1]!, text);
       else return;
     } catch (err) {
