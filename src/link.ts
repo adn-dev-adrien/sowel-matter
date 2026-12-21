@@ -49,6 +49,7 @@ export class Link extends EventEmitter implements Orders {
   private readonly pending = new Map<string, (r: OrderResult) => void>();
   private tx = Date.now();
   private lastWarn = 0;
+  private closing = false;
 
   constructor(opts: LinkOptions) {
     super();
@@ -71,7 +72,7 @@ export class Link extends EventEmitter implements Orders {
       this.brokerUp = false;
       this.failAll("The broker is not connected");
       if (wasUp) this.emit("change");
-      if (Date.now() - this.lastWarn >= WARN_EVERY_MS) {
+      if (!this.closing && Date.now() - this.lastWarn >= WARN_EVERY_MS) {
         this.lastWarn = Date.now();
         this.log.warn(`Broker ${what}`, err ? { reason: errMessage(err) } : undefined);
       }
@@ -195,6 +196,7 @@ export class Link extends EventEmitter implements Orders {
   }
 
   async close(): Promise<void> {
+    this.closing = true;
     this.failAll("Shutting down");
     if (this.client.connected) {
       // The will only fires on an unclean exit: say it ourselves.
