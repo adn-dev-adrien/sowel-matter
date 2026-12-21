@@ -72,16 +72,24 @@ describe("lights and plugs: explicit orders only (FR1)", () => {
 
   it("Toggle while the recipe says on sends `off`", async () => {
     await s.recipe.state(LIGHT.id, { reachable: true, on: true });
-    await until(() => s.link.readOn(LIGHT.id) === true);
+    await until(() => onOff());
     await commands(light, OnOffClient).toggle!();
     expect(sent()).toEqual(["off"]);
   });
 
   it("Toggle while the state is unknown counts as off and sends `on`", async () => {
+    await s.recipe.state(LIGHT.id, { reachable: true, on: true });
+    await until(() => onOff());
     await s.recipe.state(LIGHT.id, { reachable: true, on: null });
-    await until(() => s.link.readOn(LIGHT.id) === null);
+    await until(() => !onOff());
     await commands(light, OnOffClient).toggle!();
     expect(sent()).toEqual(["on"]);
+  });
+
+  it("Toggle right after a confirmed On sends `off`, before the recipe has reported the new state", async () => {
+    await commands(light, OnOffClient).on!();
+    await commands(light, OnOffClient).toggle!();
+    expect(sent()).toEqual(["on", "off"]);
   });
 
   it("no message ever carries a toggle, and orders are QoS 0, never retained", async () => {

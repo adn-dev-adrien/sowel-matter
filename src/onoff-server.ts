@@ -9,7 +9,8 @@ import type { Orders } from "./orders.js";
  * The On/Off behavior of one exposed equipment, a class per equipment closing over its id and
  * orders (matter.js instantiates behaviors itself). Orders leave only from these handlers: the
  * MQTT to Matter direction writes the attribute with `endpoint.set()`, which never gets here.
- * Toggle becomes the explicit opposite of the last known state: no message ever carries a toggle.
+ * Toggle becomes the explicit opposite of the attribute, which a confirmed order updates before
+ * Sowel's report comes back: no message ever carries a toggle.
  */
 export function createOnOffServer(id: string, orders: Orders, log: Logger): Behavior.Type {
   async function sendOrder(on: boolean): Promise<void> {
@@ -41,9 +42,9 @@ export function createOnOffServer(id: string, orders: Orders, log: Logger): Beha
       await super.off();
     }
 
-    /** Unknown counts as off, so the order is `on`. */
+    /** Unknown is mirrored as off, so the order is `on`. */
     override async toggle() {
-      const target = !(orders.readOn(id) ?? false);
+      const target = !this.state.onOff;
       await sendOrder(target);
       await this.#lockForWrite();
       if (target) await super.on();

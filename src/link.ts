@@ -167,10 +167,6 @@ export class Link extends EventEmitter implements Orders {
     return null;
   }
 
-  readOn(id: string): boolean | null {
-    return this.states.get(id)?.on ?? null;
-  }
-
   send(id: string, command: Command, position?: number): Promise<OrderResult> {
     const refusal = this.unreachableReason(id);
     if (refusal) return Promise.resolve({ success: false, error: refusal });

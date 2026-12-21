@@ -49,7 +49,7 @@ Pairing codes never go on the broker.
 ## Requirements
 
 **FR1 — Explicit orders only.** No message carries a toggle. Matter Toggle is turned into `on` or `off` by the
-service from the last known state (unknown counts as off). The recipe turns a command into the value the Sowel UI
+service from the state Matter shows, which a confirmed order updates at once (unknown counts as off). The recipe turns a command into the value the Sowel UI
 sends for the same intent. Two `on` in a row leave the light on.
 
 **FR2 — Sowel decides, the service translates.** The recipe holds every rule about equipments: eligibility, order
