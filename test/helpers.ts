@@ -76,7 +76,7 @@ export class TestBroker {
 
 export interface Order {
   id: string;
-  payload: { tx: number; command: string; position?: number };
+  payload: { tx: number; sentAt: number; command: string; position?: number };
   retained: boolean;
   qos: number;
 }
@@ -164,7 +164,7 @@ export async function startStack(opts: { dir?: string; broker?: TestBroker; reci
   const matterPort = await freeUdpPort();
   const bridge = new Bridge({ port: matterPort, storageDir: join(dir, "matter"), orders: link, log, pairingWindowMs: opts.pairingWindowMs });
   const config = new ConfigStore(dir, log);
-  const service = new Service(link, bridge, config);
+  const service = new Service(link, bridge, config, log);
   await bridge.start();
   await until(() => link.brokerUp, 8000, "the broker link");
   return {

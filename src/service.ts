@@ -1,9 +1,9 @@
-import { EventEmitter } from "node:events";
 import type { Bridge, Desired, PairingView } from "./bridge.js";
 import type { ConfigStore, Entry } from "./config.js";
 import type { MirroredState } from "./endpoints.js";
 import { mqttToMatterPosition } from "./covering-server.js";
 import type { Equipment, Link } from "./link.js";
+import { errMessage, type Logger } from "./log.js";
 import { collisionKey, effectiveName, MAX_NAME_BYTES, utf8Length } from "./names.js";
 
 export class ServiceError extends Error {
@@ -43,23 +43,20 @@ export interface StateView {
 }
 
 /** The exposure settings, the recipe's list and the Matter bridge, kept in line. */
-export class Service extends EventEmitter {
+export class Service {
   constructor(
     private readonly link: Link,
     private readonly bridge: Bridge,
     private readonly config: ConfigStore,
+    private readonly log: Logger,
   ) {
-    super();
     // The saved description stands in for the recipe's list until it speaks, so that the bridge
     // comes back with its endpoints and Alexa never sees them vanish at a restart.
     this.push();
-    const onChange = () => {
+    link.on("change", () => {
       this.remember();
       this.push();
-      this.emit("change");
-    };
-    link.on("change", onChange);
-    bridge.on("change", () => this.emit("change"));
+    });
   }
 
   private push(): void {
@@ -87,7 +84,13 @@ export class Service extends EventEmitter {
       Object.assign(entry, { name: e.name, zone: e.zone, kind: e.kind, position: e.position });
       dirty = true;
     }
-    if (dirty) this.config.save();
+    if (!dirty) return;
+    try {
+      this.config.save();
+    } catch (err) {
+      // A full disk must not stop the bridge: this copy only serves the next start.
+      this.log.warn("Could not save config.json", { reason: errMessage(err) });
+    }
   }
 
   private nameOf(e: Equipment): string {
@@ -182,7 +185,6 @@ export class Service extends EventEmitter {
     }
     this.config.save();
     this.push();
-    this.emit("change");
   }
 
   async openPairing(): Promise<void> {

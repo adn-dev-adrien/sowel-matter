@@ -60,8 +60,6 @@ export function createBridgedEndpoint(spec: EndpointSpec): BridgedEndpoint {
   const id = endpointIdFor(equipmentId);
 
   let endpoint: Endpoint;
-  let currentLabel = spec.label;
-  let currentReachable = spec.reachable;
 
   if (kind === "light" || kind === "plug") {
     const server = createOnOffServer(equipmentId, spec.orders, spec.log);
@@ -90,35 +88,38 @@ export function createBridgedEndpoint(spec: EndpointSpec): BridgedEndpoint {
     } as never);
   }
 
+  // Always compared with what the endpoint holds now, not with what was last written: a Matter
+  // command moves an attribute without the recipe's say, and matter.js puts the creation values
+  // back when the last assistant removes the bridge.
+  const state = () =>
+    endpoint.state as unknown as {
+      bridgedDeviceBasicInformation: { nodeLabel?: string; reachable: boolean };
+      onOff?: { onOff: boolean };
+      windowCovering?: { currentPositionLiftPercent100ths: number | null };
+    };
+
   return {
     endpoint,
     async setLabel(label) {
-      if (currentLabel === label) return;
-      currentLabel = label;
+      if (state().bridgedDeviceBasicInformation.nodeLabel === label) return;
       await endpoint.set({ bridgedDeviceBasicInformation: { nodeLabel: label } } as never);
     },
     async setReachable(reachable) {
-      if (currentReachable === reachable) return;
-      currentReachable = reachable;
+      if (state().bridgedDeviceBasicInformation.reachable === reachable) return;
       await endpoint.set({ bridgedDeviceBasicInformation: { reachable } } as never);
     },
-    async mirror(state) {
-      // Compared with what the endpoint holds now, not with what was last mirrored: a Matter
-      // command moves the attribute without the recipe's say, and its next report must put it back.
-      const current = endpoint.state as unknown as {
-        onOff?: { onOff: boolean };
-        windowCovering?: { currentPositionLiftPercent100ths: number | null };
-      };
-      if (state.kind === "onoff") {
-        if (current.onOff?.onOff !== state.on) await endpoint.set({ onOff: { onOff: state.on } } as never);
+    async mirror(wanted) {
+      const current = state();
+      if (wanted.kind === "onoff") {
+        if (current.onOff?.onOff !== wanted.on) await endpoint.set({ onOff: { onOff: wanted.on } } as never);
         return;
       }
       if (!spec.positionAware) return;
-      if (current.windowCovering?.currentPositionLiftPercent100ths === state.percent100ths) return;
+      if (current.windowCovering?.currentPositionLiftPercent100ths === wanted.percent100ths) return;
       await endpoint.set({
         windowCovering: {
-          currentPositionLiftPercent100ths: state.percent100ths,
-          targetPositionLiftPercent100ths: state.percent100ths,
+          currentPositionLiftPercent100ths: wanted.percent100ths,
+          targetPositionLiftPercent100ths: wanted.percent100ths,
         },
       } as never);
     },

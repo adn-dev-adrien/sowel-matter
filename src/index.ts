@@ -7,22 +7,20 @@ import { Service } from "./service.js";
 import { createWebServer } from "./web.js";
 
 const log = createLogger();
-const dataDir = resolve(process.env.DATA_DIR ?? "data");
-const webPort = Number(process.env.PORT ?? 8083);
-const matterPort = Number(process.env.MATTER_PORT ?? 5540);
+// "" counts as unset: compose passes an empty string for a blank variable.
+const dataDir = resolve(process.env.DATA_DIR || "data");
+const webPort = Number(process.env.PORT || 8083);
+const matterPort = Number(process.env.MATTER_PORT || 5540);
 
 const link = new Link({
-  url: process.env.MQTT_URL ?? "mqtt://localhost:1883",
+  url: process.env.MQTT_URL || "mqtt://localhost:1883",
   username: process.env.MQTT_USERNAME || undefined,
   password: process.env.MQTT_PASSWORD || undefined,
   log,
 });
 const bridge = new Bridge({ port: matterPort, storageDir: resolve(dataDir, "matter"), orders: link, log });
-const service = new Service(link, bridge, new ConfigStore(dataDir, log));
+const service = new Service(link, bridge, new ConfigStore(dataDir, log), log);
 const web = createWebServer(service, log, (process.env.ALLOWED_HOSTS ?? "").split(","));
-
-web.listen(webPort, () => log.info("Page ready", { port: webPort }));
-await bridge.start();
 
 let stopping = false;
 async function shutdown(): Promise<void> {
@@ -37,3 +35,6 @@ async function shutdown(): Promise<void> {
 }
 process.on("SIGTERM", () => void shutdown());
 process.on("SIGINT", () => void shutdown());
+
+web.listen(webPort, () => log.info("Page ready", { port: webPort }));
+await bridge.start();

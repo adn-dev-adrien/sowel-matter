@@ -132,6 +132,20 @@ describe("config.json (FR8)", () => {
     expect(JSON.parse(readFileSync(`${stack.dir}/config.json`, "utf-8")).equipments[LIGHT.id]).toMatchObject({ exposed: true, voiceName: "Salon", kind: "light" });
   });
 
+  it("a write that fails on a rename in Sowel is logged, and the bridge follows the rename", async () => {
+    stack = await startStack();
+    const s = stack;
+    await publish(s, [LIGHT]);
+    s.service.update(LIGHT.id, { exposed: true, voiceName: null });
+    await until(() => s.bridge.endpointNumber(LIGHT.id) !== undefined);
+    s.config.save = () => {
+      throw new Error("ENOSPC");
+    };
+    await publish(s, [{ ...LIGHT, name: "Renamed" }]);
+    await until(() => label(s, LIGHT.id) === "Renamed");
+    expect(s.logs.some((l) => l.includes("ENOSPC"))).toBe(true);
+  });
+
   it("an unreadable file is kept aside, an error is logged and nothing is exposed", async () => {
     const dir = (await startStack().then(async (s) => (await s.stop(), s.dir)));
     mkdirSync(dir, { recursive: true });

@@ -1,5 +1,4 @@
 import { rmSync } from "node:fs";
-import { EventEmitter } from "node:events";
 import { resolve } from "node:path";
 import type { Endpoint, ServerNode } from "@matter/main";
 import { loadOrCreateCodes, qrSvg, writeNewCodes } from "./codes.js";
@@ -57,20 +56,18 @@ export interface BridgeOptions {
  *
  * Everything that touches the node runs one after the other on a queue.
  */
-export class Bridge extends EventEmitter {
+export class Bridge {
   private node: ServerNode | undefined;
   private aggregator: Endpoint | undefined;
   private readonly entries = new Map<string, Entry>();
   private queue: Promise<unknown> = Promise.resolve();
   private latest: Desired[] = [];
-  private qr: string | undefined;
-  private until: number | undefined;
+  /** The open window. Kept here: the node's own state cannot be read while matter.js resets it. */
+  private window: { until: number; manualCode: string; qrSvg: string } | undefined;
   private timer: NodeJS.Timeout | undefined;
   error: string | undefined;
 
-  constructor(private readonly opts: BridgeOptions) {
-    super();
-  }
+  constructor(private readonly opts: BridgeOptions) {}
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.queue.then(fn, fn);
@@ -88,9 +85,7 @@ export class Bridge extends EventEmitter {
 
   /** The codes are only given while the window is open. */
   get pairing(): PairingView {
-    const codes = this.node?.state.commissioning.pairingCodes;
-    if (this.until === undefined || !codes || this.qr === undefined) return { open: false };
-    return { open: true, until: this.until, manualCode: codes.manualPairingCode, qrSvg: this.qr };
+    return this.window ? { open: true, ...this.window } : { open: false };
   }
 
   /** Create the node, with the current endpoints, and bring it online. Pairing stays closed. */
@@ -128,19 +123,18 @@ export class Bridge extends EventEmitter {
       const aggregator = new matter.Endpoint(AggregatorEndpoint, { id: "aggregator" });
       await node.add(aggregator);
       this.aggregator = aggregator;
-      const changed = () => void this.emit("change");
-      node.lifecycle.commissioned.on(changed);
-      node.lifecycle.decommissioned.on(changed);
+      // matter.js resets the node when its last assistant leaves, then brings it back online with
+      // the endpoints as they were created: put the current values back.
+      node.lifecycle.online.on(() => void this.serial(() => this.sync()));
       for (const d of this.latest) await this.add(d);
       await node.start();
       this.error = undefined;
       log.info("Matter bridge started", { port, exposed: this.entries.size, paired: node.lifecycle.isCommissioned });
     } catch (err) {
-      this.error = `The Matter bridge could not start on port ${port}: ${errMessage(err)}`;
+      this.error = `The Matter bridge could not start (UDP port ${port}): ${errMessage(err)}`;
       log.error(this.error);
       await this.closeNode();
     }
-    this.emit("change");
   }
 
   private async closeNode(): Promise<void> {
@@ -226,18 +220,18 @@ export class Bridge extends EventEmitter {
     return this.serial(async () => {
       const node = this.node;
       if (!node) throw new Error("The Matter bridge is not running");
-      this.qr = await qrSvg(node.state.commissioning.pairingCodes.qrPairingCode);
+      const { manualPairingCode: manualCode, qrPairingCode } = node.state.commissioning.pairingCodes;
+      const svg = await qrSvg(qrPairingCode);
       const windowMs = this.opts.pairingWindowMs ?? PAIRING_WINDOW_MS;
       await this.commissioner(node).allowBasicCommissioning({
         timeout: matter.Millis(windowMs),
-        onClose: () => this.windowClosed(),
+        onClose: () => this.clearWindow(),
       });
-      this.until = Date.now() + windowMs;
+      this.window = { until: Date.now() + windowMs, manualCode, qrSvg: svg };
       // matter.js ends the window by itself on success and on expiry; this only keeps our view in step if it is late.
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.windowClosed(), windowMs + 1000);
+      this.timer = setTimeout(() => this.clearWindow(), windowMs + 1000);
       this.timer.unref();
-      this.emit("change");
     });
   }
 
@@ -248,19 +242,12 @@ export class Bridge extends EventEmitter {
   closePairing(): Promise<void> {
     return this.serial(async () => {
       if (this.node) await this.commissioner(this.node).endCommissioning();
-      this.windowClosed();
+      this.clearWindow();
     });
   }
 
-  private windowClosed(): void {
-    if (this.until === undefined) return;
-    this.clearWindow();
-    this.emit("change");
-  }
-
   private clearWindow(): void {
-    this.until = undefined;
-    this.qr = undefined;
+    this.window = undefined;
     clearTimeout(this.timer);
     this.timer = undefined;
   }

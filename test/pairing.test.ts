@@ -121,6 +121,31 @@ describe("pairing window (FR9b)", () => {
     expect(stack.recipe.orders.map((o) => o.payload.command)).toEqual(["on", "off"]);
   });
 
+  it("after the last assistant removes the bridge, the equipments keep their current name and state", async () => {
+    stack = await startStack();
+    const s = stack;
+    await s.recipe.equipments([LIGHT]);
+    await until(() => s.link.equipments !== null);
+    s.service.update(LIGHT.id, { exposed: true, voiceName: null }); // created unreachable, under its first name
+    await until(() => s.bridge.endpointNumber(LIGHT.id) !== undefined);
+    await s.recipe.state(LIGHT.id, { reachable: true, on: true });
+    s.service.update(LIGHT.id, { exposed: true, voiceName: "Bureau" });
+    const read = async () => {
+      const ctl = await controller();
+      await s.service.openPairing();
+      const peer = await ctl.commission(s.matterPort, codesOf(s).passcode);
+      const light = await endpointOf(peer, "OnOffLight");
+      const info = () => light.state.bridgedDeviceBasicInformation!;
+      await until(() => info().reachable === true && info().nodeLabel === "Bureau" && light.state.onOff!.onOff === true, 8000, "current values");
+      return peer;
+    };
+    const peer = await read();
+    await peer.decommission();
+    await until(() => !s.bridge.paired, 8000, "unpaired");
+    expect(s.service.view().pairing).toEqual({ open: false });
+    await read();
+  });
+
   it("reset: unpaired, closed, new codes; the old controller is out", async () => {
     stack = await startStack();
     const before = codesOf(stack);

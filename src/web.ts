@@ -88,8 +88,8 @@ export function createWebServer(service: Service, log: Logger, allowedHosts: rea
     if (!writeAllowed(req)) return send(res, 403, { error: "forbidden", message: "Writes come from the page only" });
 
     if (equipment) {
-      const body = (await readJson(req)) as { exposed?: unknown; voiceName?: unknown };
-      if (typeof body.exposed !== "boolean" || (body.voiceName != null && typeof body.voiceName !== "string")) {
+      const body = (await readJson(req)) as { exposed?: unknown; voiceName?: unknown } | null;
+      if (!body || typeof body.exposed !== "boolean" || (body.voiceName != null && typeof body.voiceName !== "string")) {
         throw new ServiceError(400, "invalid", "Expected { exposed: boolean, voiceName: string | null }");
       }
       service.update(equipment[1]!, { exposed: body.exposed, voiceName: (body.voiceName as string | null | undefined) ?? null });

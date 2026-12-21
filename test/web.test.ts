@@ -61,6 +61,8 @@ describe("the page and the API", () => {
     expect(bad.json().error).toBe("name_too_long");
     const bad2 = await write("PUT", `/api/equipments/${LIGHT.id}`, { exposed: "yes" });
     expect(bad2.status).toBe(400);
+    const bad3 = await write("PUT", `/api/equipments/${LIGHT.id}`, null as never);
+    expect(bad3.status).toBe(400);
     const ok = await write("PUT", `/api/equipments/${LIGHT.id}`, { exposed: true, voiceName: "Salon" });
     expect(ok.status).toBe(200);
     expect(ok.json().equipments[0]).toMatchObject({ exposed: true, voiceName: "Salon", effectiveName: "Salon" });
@@ -122,8 +124,8 @@ describe("hostAllowed", () => {
     ["[::1]:8083", true],
     ["[fe80::1]", true],
     ["localhost:8083", true],
-    ["domotique:8083", true],
-    ["domotique.local", true],
+    ["homeserver:8083", true],
+    ["homeserver.local", true],
     ["nas.lan:8083", true],
     ["box.home.arpa", true],
     ["example.com", false],

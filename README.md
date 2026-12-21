@@ -42,7 +42,7 @@ Not covered: dimming, colour, thermostats, sensors, locks, Thread, Bluetooth pai
 | `MATTER_PORT` | `5540` | Matter; Alexa only looks for 5540 |
 | `ALLOWED_HOSTS` | none | extra host names the page may be reached by (comma separated) |
 
-The page also answers to an IP address, `localhost`, a single-label name (`domotique`) and names ending in `.local`, `.lan` or `.home.arpa`. Any other `Host` is refused (DNS rebinding protection).
+The page also answers to an IP address, `localhost`, a single-label name (`homeserver`) and names ending in `.local`, `.lan` or `.home.arpa`. Any other `Host` is refused (DNS rebinding protection).
 
 ## Network
 
@@ -64,6 +64,8 @@ Pairing is **closed by default**: after the first start, after a restart and aft
 2. In the Alexa app: Devices, +, Add device, Matter. Scan the QR code (or type the manual code) and accept the "uncertified device" warning.
 3. The window closes by itself as soon as an assistant is paired, after 10 minutes, or with the **Close** button.
 
+An assistant that is already paired can also open its own pairing window ("share" in its app): the page does not show that one.
+
 The same button adds a second assistant to a bridge that is already paired. **Reset** erases the pairing: Alexa loses the bridge's equipments and the bridge needs a new code. The exposure settings are kept.
 
 ## Voice names
@@ -79,9 +81,9 @@ Alexa keeps the name it learnt at pairing: to rename later, rename the device in
 - **"Mosquitto unreachable" on the page.** Check `MQTT_URL` and the credentials; the page flags the broker and keeps the equipments "not responding" in Alexa meanwhile.
 - **"Sowel offline" on the page.** The recipe is not running: check that Sowel is up and the recipe is enabled. A second recipe instance is refused.
 - **An equipment stays "not responding".** The recipe reports it unreachable: look at it in Sowel.
-- **An order fails at once.** By design: nothing is sent while the broker or the recipe is down or the equipment is unreachable, so an order never fires late.
+- **An order fails at once.** By design: nothing is sent while the broker or the recipe is down or the equipment is unreachable, so an order never fires late. One exception, inside Sowel: if the integration behind a device is disconnected, Sowel keeps the order and may replay it for up to 5 minutes after reconnection.
 - **The gate does not open by voice.** The recipe refuses to open while the gate asks for confirmation in Sowel; closing works. The page says so on the gate's line.
-- **The page says the bridge could not start.** Port 5540 is probably in use on the host: set `MATTER_PORT`.
+- **The page says the bridge could not start.** The page gives the reason. Usually UDP 5540 is in use on the host, or the data folder is not writable by user 1000.
 
 ## Backup
 

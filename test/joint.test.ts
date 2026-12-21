@@ -40,7 +40,7 @@ it.skipIf(!existsSync(bundle))("command → order → state, through both halves
   const link = new Link({ url: broker.url, log });
   const port = await freeUdpPort();
   const bridge = new Bridge({ port, storageDir: join(dir, "matter"), orders: link, log });
-  const service = new Service(link, bridge, new ConfigStore(dir, log));
+  const service = new Service(link, bridge, new ConfigStore(dir, log), log);
   const ctl = await createController();
   try {
     await bridge.start();

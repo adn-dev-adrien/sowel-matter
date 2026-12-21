@@ -40,7 +40,7 @@ Base topic `sowel-matter`. Everything Sowel publishes is retained, commands neve
 | `sowel-matter/sowel/state`       | recipe  | yes, last will | `online` / `offline` |
 | `sowel-matter/equipments`        | recipe  | yes      | `[{ id, name, zone, kind: "light"\|"plug"\|"cover"\|"gate", position: boolean, openRefused: boolean }]` |
 | `sowel-matter/<id>`              | recipe  | yes      | `{ reachable, on?, position?, gate? }` (`null` when unknown) |
-| `sowel-matter/<id>/set`          | service | **no**   | `{ tx, command: "on"\|"off"\|"open"\|"close"\|"stop"\|"position", position? }` |
+| `sowel-matter/<id>/set`          | service | **no**   | `{ tx, sentAt, command: "on"\|"off"\|"open"\|"close"\|"stop"\|"position", position? }` |
 | `sowel-matter/<id>/response`     | recipe  | no       | `{ tx, success, error? }` |
 | `sowel-matter/service/state`     | service | yes, last will | `online` / `offline` |
 
@@ -49,19 +49,21 @@ Pairing codes never go on the broker.
 ## Requirements
 
 **FR1 — Explicit orders only.** No message carries a toggle. Matter Toggle is turned into `on` or `off` by the
-service from the state Matter shows, which a confirmed order updates at once (unknown counts as off). The recipe turns a command into the value the Sowel UI
-sends for the same intent. Two `on` in a row leave the light on.
+service from the state Matter shows, which a confirmed order updates at once (unknown counts as off). The recipe turns
+a command into the value the Sowel UI sends for the same intent. Two `on` in a row leave the light on.
 
 **FR2 — Sowel decides, the service translates.** The recipe holds every rule about equipments: eligibility, order
 values, the gate. The service holds the Matter side: endpoints, pairing, what is exposed and under which name.
 
 **FR3 — No late or repeated order.** A command is sent at QoS 0, not queued while the broker is down, and ignored by
-the recipe when it arrives with the retained flag. The service waits 5 s for the response, then answers Matter with a
+the recipe when it arrives with the retained flag or more than 5 s after `sentAt` (epoch ms). The service waits 5 s for the response, then answers Matter with a
 failure. Broker down, recipe offline or equipment unreachable: immediate failure, nothing published.
 
 **FR4 — Gate.** The recipe sends an impulse only when the gate state says it moves the gate the requested way. Already
 there: success, no impulse. Unknown state, stop or a percentage: refused. Open is refused while the equipment has
-`requireConfirmation`; closing still works. After an impulse from any source, no impulse from Matter for 60 s.
+`requireConfirmation`; closing still works. After an impulse from any source, no impulse from Matter for 60 s:
+the delay starts before the impulse is sent, holds when it fails (it may have left) and survives a restart. A state
+sensor that is offline makes the state unknown.
 
 **FR5 — State.** Sowel changes update the Matter attributes and never produce a command. On (re)connection the
 retained messages give the real state. Recipe offline or broker down: every endpoint is unreachable.

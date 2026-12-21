@@ -70,6 +70,7 @@ export class Link extends EventEmitter implements Orders {
     const down = (what: string) => (err?: Error) => {
       const wasUp = this.brokerUp;
       this.brokerUp = false;
+      this.sowelOnline = false; // told again by the retained message once the broker is back
       this.failAll("The broker is not connected");
       if (wasUp) this.emit("change");
       if (!this.closing && Date.now() - this.lastWarn >= WARN_EVERY_MS) {
@@ -181,7 +182,7 @@ export class Link extends EventEmitter implements Orders {
         clearTimeout(timer);
         resolve(r);
       });
-      const payload = JSON.stringify({ tx, command, ...(position !== undefined && { position }) });
+      const payload = JSON.stringify({ tx, sentAt: Date.now(), command, ...(position !== undefined && { position }) });
       this.client.publish(`${BASE}/${id}/set`, payload, { qos: 0, retain: false }, (err) => {
         if (!err) return;
         clearTimeout(timer);
