@@ -1,3 +1,4 @@
+import "./matter-config.js";
 import { Endpoint } from "@matter/main";
 import { BridgedDeviceBasicInformationServer } from "@matter/main/behaviors/bridged-device-basic-information";
 import { WindowCovering } from "@matter/main/clusters/window-covering";

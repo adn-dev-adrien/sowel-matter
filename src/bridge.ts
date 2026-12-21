@@ -2,15 +2,15 @@ import { rmSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { resolve } from "node:path";
 import type { Endpoint, ServerNode } from "@matter/main";
-import { Minutes } from "@matter/main";
-import { DeviceCommissioner } from "@matter/main/protocol";
 import { loadOrCreateCodes, qrSvg, writeNewCodes } from "./codes.js";
 import { createBridgedEndpoint, type BridgedEndpoint, type Kind, type MirroredState } from "./endpoints.js";
 import { errMessage, type Logger } from "./log.js";
 import type { Orders } from "./orders.js";
-import { loadMatterJs, quietRootEndpoint } from "./runtime.js";
+import * as matter from "@matter/main";
+import * as protocol from "@matter/main/protocol";
+import { quietRootEndpoint, setupMatterJs } from "./runtime.js";
 
-export const PAIRING_WINDOW_MS = 10 * 60 * 1000;
+const PAIRING_WINDOW_MS = 10 * 60 * 1000;
 
 /** What one exposed equipment must look like on the bridge right now. */
 export interface Desired {
@@ -42,6 +42,8 @@ export interface BridgeOptions {
   storageDir: string;
   orders: Orders;
   log: Logger;
+  /** How long a pairing window stays open; 10 minutes, shortened by tests only. */
+  pairingWindowMs?: number;
 }
 
 /**
@@ -100,10 +102,10 @@ export class Bridge extends EventEmitter {
     if (this.node) return;
     const { port, storageDir, log } = this.opts;
     try {
-      const matter = await loadMatterJs(log, storageDir);
+      setupMatterJs(log, storageDir);
       const { AggregatorEndpoint } = await import("@matter/main/endpoints/aggregator");
       const codes = loadOrCreateCodes(storageDir);
-      const node = await matter.ServerNode.create(quietRootEndpoint(matter), {
+      const node = await matter.ServerNode.create(quietRootEndpoint(), {
         id: "sowel",
         network: { port },
         commissioning: { passcode: codes.passcode, discriminator: codes.discriminator, enabled: false },
@@ -112,10 +114,14 @@ export class Bridge extends EventEmitter {
           vendorName: "Sowel",
           vendorId: matter.VendorId(0xfff1),
           nodeLabel: "Sowel bridge",
-          productName: "Sowel bridge",
+          productName: "Matter bridge",
           productId: 0x8000,
           serialNumber: "sowel-matter",
-          uniqueId: "sowel-matter",
+          uniqueId: "sowel-matter-bridge",
+          hardwareVersion: 1,
+          hardwareVersionString: "1",
+          softwareVersion: 1,
+          softwareVersionString: "0.1.0",
         },
       });
       this.node = node;
@@ -221,22 +227,27 @@ export class Bridge extends EventEmitter {
       const node = this.node;
       if (!node) throw new Error("The Matter bridge is not running");
       this.qr = await qrSvg(node.state.commissioning.pairingCodes.qrPairingCode);
-      await node.env.get(DeviceCommissioner).allowBasicCommissioning({
-        timeout: Minutes(PAIRING_WINDOW_MS / 60_000),
+      const windowMs = this.opts.pairingWindowMs ?? PAIRING_WINDOW_MS;
+      await this.commissioner(node).allowBasicCommissioning({
+        timeout: matter.Millis(windowMs),
         onClose: () => this.windowClosed(),
       });
-      this.until = Date.now() + PAIRING_WINDOW_MS;
+      this.until = Date.now() + windowMs;
       // matter.js ends the window by itself on success and on expiry; this only keeps our view in step if it is late.
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.windowClosed(), PAIRING_WINDOW_MS + 1000);
+      this.timer = setTimeout(() => this.windowClosed(), windowMs + 1000);
       this.timer.unref();
       this.emit("change");
     });
   }
 
+  private commissioner(node: ServerNode) {
+    return node.env.get(protocol.DeviceCommissioner);
+  }
+
   closePairing(): Promise<void> {
     return this.serial(async () => {
-      await this.node?.env.get(DeviceCommissioner).endCommissioning();
+      if (this.node) await this.commissioner(this.node).endCommissioning();
       this.windowClosed();
     });
   }

@@ -1,3 +1,4 @@
+import "./matter-config.js";
 import type { Behavior } from "@matter/main";
 import {
   type MovementDirection,

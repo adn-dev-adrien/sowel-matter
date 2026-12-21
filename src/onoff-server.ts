@@ -1,3 +1,4 @@
+import "./matter-config.js";
 import type { Behavior } from "@matter/main";
 import { OnOffServer } from "@matter/main/behaviors/on-off";
 import { Status, StatusResponseError } from "@matter/main/types";

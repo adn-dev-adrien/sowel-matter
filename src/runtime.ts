@@ -1,12 +1,10 @@
+import "./matter-config.js";
 import { chmodSync, mkdirSync } from "node:fs";
+import * as matter from "@matter/main";
 import type { Logger } from "./log.js";
 
-export type MatterJs = typeof import("@matter/main");
-
-let configured = false;
-let loaded: MatterJs | undefined;
 let loggingInstalled = false;
-/** The logger the matter.js destination writes to: the latest one given to `loadMatterJs`. */
+/** The logger the matter.js destination writes to: the latest one given to `setupMatterJs`. */
 let currentLog: Logger | undefined;
 
 const LEVEL: Record<number, "debug" | "info" | "warn" | "error"> = {
@@ -19,26 +17,9 @@ const LEVEL: Record<number, "debug" | "info" | "warn" | "error"> = {
 };
 
 /**
- * Load matter.js as a service inside our process. Its Node.js defaults are fixed the first time
- * `@matter/main` is imported, so they are set before that import: no argv/env/config file, no
- * process hooks (we own SIGTERM and the exit code), files under `storageDir`, logs through ours.
+ * Point matter.js at `storageDir` (owner only) and route its logs through ours.
  */
-export async function loadMatterJs(logger: Logger, storageDir: string): Promise<MatterJs> {
-  if (!configured) {
-    const { config } = await import("@matter/nodejs/config");
-    if (!config.isInitialized) {
-      config.trapProcessSignals = false;
-      config.trapUnhandledErrors = false;
-      config.setProcessExitCodeOnError = false;
-      config.loadProcessArgv = false;
-      config.loadProcessEnv = false;
-      config.loadConfigFile = false;
-    }
-    configured = true;
-  }
-  loaded ??= await import("@matter/main");
-  const matter = loaded;
-
+export function setupMatterJs(logger: Logger, storageDir: string): void {
   prepareStorageDir(storageDir);
   matter.Environment.default.vars.set("storage.path", storageDir);
 
@@ -56,7 +37,6 @@ export async function loadMatterJs(logger: Logger, storageDir: string): Promise<
     });
     loggingInstalled = true;
   }
-  return matter;
 }
 
 /**
@@ -64,7 +44,7 @@ export async function loadMatterJs(logger: Logger, storageDir: string): Promise<
  * `initiateCommissioning()` prints the passcode, discriminator, manual code and an ASCII QR code,
  * which would copy the pairing secret into the container logs.
  */
-export function quietRootEndpoint(matter: MatterJs): MatterJs["ServerNode"]["RootEndpoint"] {
+export function quietRootEndpoint(): typeof matter.ServerNode.RootEndpoint {
   class QuietCommissioningServer extends matter.CommissioningServer {
     override initiateCommissioning(): void {}
   }
