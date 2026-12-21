@@ -8,8 +8,8 @@ import { collisionKey, effectiveName, MAX_NAME_BYTES, utf8Length } from "./names
 
 export class ServiceError extends Error {
   constructor(
-    readonly status: 400 | 404 | 409,
-    readonly code: "unknown_equipment" | "name_too_long" | "name_taken" | "invalid",
+    readonly status: 400 | 404 | 409 | 413,
+    readonly code: "unknown_equipment" | "name_too_long" | "name_taken" | "invalid" | "too_large",
     message: string,
     readonly extra: object = {},
   ) {

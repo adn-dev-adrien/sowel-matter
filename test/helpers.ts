@@ -117,6 +117,10 @@ export class FakeRecipe {
     return this.client.publishAsync(topic, text, { qos: 1, retain: true });
   }
 
+  get connected(): boolean {
+    return this.client.connected;
+  }
+
   online = () => this.retained("sowel-matter/sowel/state", "online");
   offline = () => this.retained("sowel-matter/sowel/state", "offline");
   equipments = (list: unknown) => this.retained("sowel-matter/equipments", list);

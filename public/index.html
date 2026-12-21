@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sowel Matter</title><style>
+:root{
+  --p:#1A4F6E;--p-h:#144159;--p-50:#EEF5F8;--p-100:#D9E7EF;
+  --n0:#FFFFFF;--n25:#F6FAFC;--n50:#ECF2F7;--n100:#E0E8ED;--n200:#CCD5DB;--n300:#9AA4AB;--n400:#626C73;--n600:#394249;--n700:#21282D;--n800:#11171B;
+  --ok:#13794A;--ok-bg:#E6F7EE;--err:#B42318;--err-bg:#FBE9E1;--warn-ink:#A85500;--warn-bg:#FDF1E7;--info-ink:#1D6A9A;--info-bg:#E0EFFA;
+  --r-sm:6px;--r-md:10px;--r-lg:16px;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--n700);background:var(--n50);font-variant-numeric:tabular-nums}
+.wrap{max-width:1080px;margin:0 auto;padding:24px 20px 80px}
+h3{font-size:14px;font-weight:600;color:var(--n800);margin:0}
+p{margin:0 0 10px}
+.muted{color:var(--n400)}.small{font-size:13px}.cap{font-size:12px}
+.card{background:var(--n0);border-radius:var(--r-md);box-shadow:0 1px 2px rgba(17,23,27,.06)}
+.pad{padding:16px}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px}
+.t-ok{background:var(--ok-bg);color:var(--ok)}.t-err{background:var(--err-bg);color:var(--err)}.t-info{background:var(--info-bg);color:var(--info-ink)}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor;display:inline-block}
+.page-title{font-size:20px;font-weight:600;color:var(--n800);margin:0 0 4px}
+.row{display:flex;align-items:center;gap:12px}
+.between{justify-content:space-between}
+.wrapr{flex-wrap:wrap}
+.stack{display:flex;flex-direction:column;gap:12px}
+.sw{position:relative;width:36px;height:20px;border-radius:999px;border:1.5px solid var(--n400);background:transparent;cursor:pointer;flex-shrink:0;padding:0;transition:background .2s,border-color .2s}
+.sw::after{content:"";position:absolute;top:1.5px;left:1.5px;width:14px;height:14px;border-radius:50%;background:var(--n300);transition:transform .2s cubic-bezier(.2,.8,.2,1),background .2s}
+.sw[aria-checked=true]{background:var(--p);border-color:var(--p)}
+.sw[aria-checked=true]::after{transform:translateX(16px);background:#fff}
+.btn{font:inherit;font-size:13px;font-weight:500;border-radius:var(--r-sm);padding:7px 12px;cursor:pointer;border:1px solid var(--n200);background:var(--n0);color:var(--n700);transition:transform .1s ease-out,background .15s}
+.btn:active{transform:scale(.97)}
+.btn:hover{background:var(--n25)}
+.btn.pri{background:var(--p);border-color:var(--p);color:#fff}.btn.pri:hover{background:var(--p-h)}
+.btn.danger{color:var(--err);border-color:#E8B4AC}
+.btn.dfill{background:var(--err);border-color:var(--err);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--p)}
+.field{font:inherit;font-size:14px;width:100%;padding:7px 10px;border:1px solid var(--n200);border-radius:var(--r-sm);background:var(--n0);color:var(--n800)}
+.field:focus{outline:2px solid var(--p-100);border-color:var(--p)}
+.field.bad{border-color:var(--err);outline-color:var(--err-bg)}
+.hint{font-size:12px;color:var(--n400);margin-top:4px}
+.hint.bad{color:var(--err)}.hint.warn{color:var(--warn-ink)}
+.divide>*+*{border-top:1px solid var(--n100)}
+.code{font-family:var(--mono);font-size:20px;letter-spacing:.06em;color:var(--n800)}
+.qr{width:148px;height:148px;background:#fff;border:1px solid var(--n100);border-radius:var(--r-sm);padding:6px}
+::selection{background:var(--p-100)}:focus-visible{outline:2px solid var(--p);outline-offset:2px}
+[hidden]{display:none!important}
+.eq{display:grid;grid-template-columns:36px 1fr minmax(220px,1.2fr);gap:12px;align-items:start}.eq .sw{margin-top:8px}.who{display:flex;flex-direction:column;padding-top:4px;min-width:0;overflow-wrap:anywhere}
+.warnbox{background:var(--warn-bg);color:var(--warn-ink)}
+.scrim{position:fixed;inset:0;background:rgba(17,23,27,.38);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.scrim.open{display:flex}
+.sheet{background:var(--n0);border-radius:var(--r-lg) var(--r-lg) 0 0;width:min(560px,100%);padding:20px;box-shadow:0 -8px 32px rgba(17,23,27,.18);animation:up .32s cubic-bezier(.2,.9,.25,1)}
+@media (min-width:700px){.scrim{align-items:center}.sheet{border-radius:var(--r-lg)}}
+@keyframes up{from{transform:translateY(40px);opacity:.4}}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--n800);color:#fff;padding:8px 14px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:860px){.eq{grid-template-columns:36px 1fr}.nm{grid-column:2}.field{font-size:16px}}
+</style></head><body>
+<div class="wrap"><div class="main stack" id="app">
+  <div class="row between wrapr"><p class="page-title" style="margin:0" id="title"></p><div class="row wrapr" id="tags"></div></div>
+  <div class="card pad small warnbox" id="warn" role="status" hidden></div>
+  <div class="card pad" id="pair"></div>
+  <div class="card divide">
+    <div class="pad row between wrapr"><div><h3 id="eqtitle"></h3><p class="cap muted" id="cnt" style="margin:0"></p></div>
+      <input class="field" id="find" type="search" style="width:200px"></div>
+    <div id="list" class="divide"></div>
+  </div>
+</div></div>
+<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rt">
+  <h3 id="rt" style="font-size:16px;margin-bottom:8px"></h3>
+  <p class="small" id="rtext"></p>
+  <div class="row" style="justify-content:flex-end"><button class="btn" id="r-no"></button><button class="btn dfill" id="r-yes"></button></div></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(()=>{
+"use strict";
+const FR=(navigator.language||"en").toLowerCase().startsWith("fr");
+document.documentElement.lang=FR?"fr":"en";
+const X=FR?{
+ title:"Pont Matter",broker:"Mosquitto connecté",noBroker:"Mosquitto injoignable",sowel:"Sowel en ligne",noSowel:"Sowel hors ligne",paired:"Appairé",unpaired:"Non appairé",lost:"Service injoignable",
+ wBroker:"Mosquitto ne répond pas. Vérifie que son conteneur tourne. Alexa affiche les équipements « ne répond pas » en attendant.",
+ wSowel:"La recette « Matter » de Sowel ne répond pas. Vérifie que Sowel tourne et que la recette est activée.",
+ wLost:"La page ne joint plus le service. Vérifie que son conteneur tourne.",
+ pairedT:"Un assistant est appairé",noneT:"Aucun assistant appairé",closedNote:"Appairage fermé : aucun nouvel assistant ne peut se connecter.",
+ openBtn:"Autoriser l’appairage (10 min)",otherBtn:"Appairer un autre assistant",reset:"Réinitialiser…",
+ openT:"Appairage ouvert",left:"Se ferme tout seul dans",close:"Fermer",manual:"Code manuel",copy:"Copier",copied:"Code copié",
+ how:"Appli Alexa : Appareils, +, Ajouter un appareil, Matter. Scanne le code, puis accepte l’avertissement « appareil non certifié ».",
+ qrAlt:"Code QR d’appairage",
+ eqT:"Équipements de Sowel",count:(a,b)=>`${a} exposé(s) sur ${b}`,find:"Rechercher",findLabel:"Rechercher un équipement",
+ waiting:"En attente de la liste publiée par la recette « Matter » de Sowel.",none:"Sowel ne publie aucun équipement compatible.",noMatch:q=>`Aucun équipement ne correspond à « ${q} ».`,
+ expose:(n,z)=>`Exposer ${n}, ${z}`,voiceOf:(n,z)=>`Nom vocal de ${n}, ${z}`,voiceHint:"Nom vocal, facultatif",
+ say:(k,n)=>`« Alexa, ${k==="cover"||k==="gate"?"ferme":"allume"} ${n} »`,
+ down:"ne répond pas",kinds:{light:"Lampe",plug:"Prise",cover:"Volet",gate:"Portail"},
+ refused:"Ouverture à la voix refusée : la confirmation avant action est cochée dans Sowel. La fermeture marche.",
+ anyone:"Toute personne entendue par l’Echo peut ouvrir le portail.",
+ clash:(n,z)=>`Même nom vocal que « ${n} » (${z}) : donne un autre nom vocal à l’un des deux.`,
+ tooLong:"Trop long : 32 octets au plus (une lettre accentuée compte double).",
+ taken:(n,o,z)=>`« ${n} » est déjà pris par ${o}, ${z}. Donne un autre nom vocal.`,
+ saved:"Enregistré",autoClosed:"Appairage refermé",nowPaired:"Un assistant est appairé",resetDone:"Appairage effacé",
+ rt:"Réinitialiser l’appairage ?",rtext:"Alexa perd tous les équipements du pont et il faudra l’appairer avec un nouveau code. Tes réglages d’exposition sont gardés.",no:"Annuler",yes:"Réinitialiser",
+ fail:"Action impossible"
+}:{
+ title:"Matter bridge",broker:"Mosquitto connected",noBroker:"Mosquitto unreachable",sowel:"Sowel online",noSowel:"Sowel offline",paired:"Paired",unpaired:"Not paired",lost:"Service unreachable",
+ wBroker:"Mosquitto is not answering. Check that its container is running. Alexa shows the equipments as “not responding” meanwhile.",
+ wSowel:"Sowel’s “Matter” recipe is not answering. Check that Sowel is running and the recipe is enabled.",
+ wLost:"The page can no longer reach the service. Check that its container is running.",
+ pairedT:"An assistant is paired",noneT:"No assistant paired",closedNote:"Pairing is closed: no new assistant can connect.",
+ openBtn:"Allow pairing (10 min)",otherBtn:"Pair another assistant",reset:"Reset…",
+ openT:"Pairing open",left:"Closes by itself in",close:"Close",manual:"Manual code",copy:"Copy",copied:"Code copied",
+ how:"Alexa app: Devices, +, Add device, Matter. Scan the code, then accept the “uncertified device” warning.",
+ qrAlt:"Pairing QR code",
+ eqT:"Sowel equipments",count:(a,b)=>`${a} exposed of ${b}`,find:"Search",findLabel:"Search an equipment",
+ waiting:"Waiting for the list published by Sowel’s “Matter” recipe.",none:"Sowel publishes no compatible equipment.",noMatch:q=>`No equipment matches “${q}”.`,
+ expose:(n,z)=>`Expose ${n}, ${z}`,voiceOf:(n,z)=>`Voice name of ${n}, ${z}`,voiceHint:"Voice name, optional",
+ say:(k,n)=>`“Alexa, ${k==="cover"||k==="gate"?"close":"turn on"} ${n}”`,
+ down:"not responding",kinds:{light:"Light",plug:"Plug",cover:"Shutter",gate:"Gate"},
+ refused:"Opening by voice is refused: “confirmation before action” is ticked in Sowel. Closing works.",
+ anyone:"Anyone the Echo can hear can open the gate.",
+ clash:(n,z)=>`Same voice name as “${n}” (${z}): give one of them another voice name.`,
+ tooLong:"Too long: 32 bytes at most (an accented letter counts twice).",
+ taken:(n,o,z)=>`“${n}” is already used by ${o}, ${z}. Give another voice name.`,
+ saved:"Saved",autoClosed:"Pairing closed",nowPaired:"An assistant is paired",resetDone:"Pairing erased",
+ rt:"Reset the pairing?",rtext:"Alexa loses every equipment of the bridge and must be paired again with a new code. Your exposure settings are kept.",no:"Cancel",yes:"Reset",
+ fail:"Action failed"
+};
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
+const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(t.h);t.h=setTimeout(()=>t.classList.remove("show"),1600)};
+let S=null,lost=false,deadline=0;const errors={};let sigs={};
+
+$("title").textContent=X.title;$("eqtitle").textContent=X.eqT;$("find").placeholder=X.find;$("find").setAttribute("aria-label",X.findLabel);
+$("rt").textContent=X.rt;$("rtext").textContent=X.rtext;$("r-no").textContent=X.no;$("r-yes").textContent=X.yes;
+
+async function api(method,path,body){
+  const r=await fetch(path,{method,headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(j.message||X.fail),{info:j});
+  return j;
+}
+const fmt=c=>c.length===11?`${c.slice(0,4)}-${c.slice(4,7)}-${c.slice(7)}`:c;
+
+function head(){
+  const tag=(ok,a,b)=>`<span class="tag ${ok?"t-ok":"t-err"}"><span class="dot"></span>${ok?a:b}</span>`;
+  if(lost){$("tags").innerHTML=tag(false,"",X.lost);$("warn").hidden=false;$("warn").textContent=X.wLost;return}
+  $("tags").innerHTML=tag(S.broker,X.broker,X.noBroker)+(S.broker?tag(S.sowel,X.sowel,X.noSowel):"")+`<span class="tag ${S.paired?"t-ok":"t-info"}"><span class="dot"></span>${S.paired?X.paired:X.unpaired}</span>`;
+  const msg=S.error||(!S.broker?X.wBroker:!S.sowel?X.wSowel:"");
+  $("warn").hidden=!msg;$("warn").textContent=msg;
+}
+function pairCard(){
+  const p=S.pairing,sig=JSON.stringify([S.paired,p.open,p.manualCode,p.qrSvg]);
+  if(sig===sigs.pair)return;sigs.pair=sig;
+  const focus=document.activeElement&&document.activeElement.closest("#pair")?document.activeElement.id:"";
+  $("pair").innerHTML=p.open?`<div class="row between wrapr" style="margin-bottom:12px"><div><h3>${X.openT}</h3><p class="cap muted" style="margin:0">${X.left} <b id="left"></b></p></div><button class="btn" id="stop">${X.close}</button></div>
+ <div class="row wrapr" style="align-items:flex-start;gap:20px"><img class="qr" alt="${esc(X.qrAlt)}" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.qrSvg)}"><div class="stack" style="gap:8px;flex:1;min-width:220px"><div><p class="cap muted" style="margin:0">${X.manual}</p><div class="row"><span class="code">${esc(fmt(p.manualCode))}</span><button class="btn ghost" id="cp">${X.copy}</button></div></div>
+ <p class="small" style="margin:0">${X.how}</p></div></div>`
+ :`<div class="row between wrapr"><div><h3>${S.paired?X.pairedT:X.noneT}</h3><p class="cap muted" style="margin:0">${X.closedNote}</p></div><div class="row wrapr"><button class="btn ${S.paired?"":"pri"}" id="open">${S.paired?X.otherBtn:X.openBtn}</button>${S.paired?`<button class="btn danger" id="reset">${X.reset}</button>`:""}</div></div>`;
+  if(focus&&$(focus))$(focus).focus();
+  tick();
+}
+function tick(){
+  const l=$("left");if(!l||!S)return;
+  const n=Math.max(0,Math.round((deadline-Date.now())/1000));
+  l.textContent=Math.floor(n/60)+" min "+String(n%60).padStart(2,"0")+" s";
+}
+function row(e){
+  const err=errors[e.id],value=err?err.value:(e.voiceName||"");
+  let hint,cls="hint";
+  if(err){hint=err.text;cls+=" bad"}
+  else if(e.conflictWith){hint=X.clash(e.conflictWith.name,e.conflictWith.zone);cls+=" warn"}
+  else hint=e.exposed?X.say(e.kind,e.effectiveName):X.voiceHint;
+  const extra=e.kind==="gate"&&e.exposed?`<div class="hint">${e.openRefused?X.refused:X.anyone}</div>`:"";
+  return `<div class="pad eq" data-id="${esc(e.id)}"><button class="sw" role="switch" aria-checked="${e.exposed}" aria-label="${esc(X.expose(e.name,e.zone))}"></button>
+ <div class="who"><b>${esc(e.name)}</b><span class="cap muted">${esc(e.zone)} · ${esc(X.kinds[e.kind]||e.kind)}${e.reachable?"":" · "+X.down}</span></div>
+ <div class="nm"><input class="field ${err?"bad":""}" value="${esc(value)}" placeholder="${esc(e.name)}" aria-label="${esc(X.voiceOf(e.name,e.zone))}"><div class="${cls}" role="${err?"alert":"note"}">${esc(hint)}</div>${extra}</div></div>`;
+}
+function list(){
+  const typing=document.activeElement&&document.activeElement.matches("#list input");
+  const q=norm($("find").value),all=S.equipments;
+  $("cnt").textContent=X.count(all.filter(e=>e.exposed).length,all.length);
+  const L=all.filter(e=>norm(e.name+" "+e.zone+" "+(X.kinds[e.kind]||"")).includes(q));
+  const sig=JSON.stringify([L,errors,q,S.listed]);
+  if(sig===sigs.list||typing)return; // never replace a field the user is typing in
+  sigs.list=sig;
+  const was=document.activeElement&&document.activeElement.closest("#list .eq");
+  const wasId=was?was.dataset.id:null;
+  $("list").innerHTML=L.length?L.map(row).join(""):`<p class="pad small muted" style="margin:0">${esc(!S.listed?X.waiting:!all.length?X.none:X.noMatch($("find").value))}</p>`;
+  if(wasId){const b=document.querySelector(`#list .eq[data-id="${CSS.escape(wasId)}"] .sw`);if(b)b.focus()}
+}
+function render(){
+  head();
+  if(lost||!S)return;
+  pairCard();list();
+}
+
+async function poll(){
+  try{
+    const prev=S;
+    S=await api("GET","/api/state");lost=false;
+    deadline=Date.now()+(S.pairing.secondsLeft||0)*1000;
+    if(prev&&prev.pairing.open&&!S.pairing.open&&S.paired===prev.paired&&!busy)toast(X.autoClosed);
+    if(prev&&!prev.paired&&S.paired)toast(X.nowPaired);
+  }catch{lost=true}
+  render();
+}
+let busy=false;
+async function act(method,path,body){
+  busy=true;
+  try{S=await api(method,path,body);deadline=Date.now()+(S.pairing.secondsLeft||0)*1000;lost=false;return true}
+  catch(e){toast(e.message);return false}
+  finally{busy=false;render()}
+}
+
+async function save(id,exposed,value){
+  busy=true;
+  try{
+    S=await api("PUT","/api/equipments/"+encodeURIComponent(id),{exposed,voiceName:value.trim()||null});
+    delete errors[id];sigs.list="";toast(X.saved);
+  }catch(e){
+    const j=e.info||{};
+    errors[id]={value,text:j.error==="name_too_long"?X.tooLong:j.error==="name_taken"?X.taken(j.name,j.with.name,j.with.zone):e.message};
+    sigs.list="";
+  }finally{busy=false;render()}
+}
+$("list").addEventListener("click",ev=>{
+  const b=ev.target.closest(".sw");if(!b)return;
+  const eq=b.closest(".eq"),e=S.equipments.find(x=>x.id===eq.dataset.id);
+  save(e.id,!e.exposed,eq.querySelector("input").value);
+});
+$("list").addEventListener("change",ev=>{
+  if(!ev.target.matches("input"))return;
+  const eq=ev.target.closest(".eq"),e=S.equipments.find(x=>x.id===eq.dataset.id);
+  save(e.id,e.exposed,ev.target.value);
+});
+$("find").addEventListener("input",render);
+
+$("pair").addEventListener("click",async ev=>{
+  const id=ev.target.id;
+  if(id==="open")await act("POST","/api/pairing/open",{});
+  else if(id==="stop")await act("POST","/api/pairing/close",{});
+  else if(id==="cp"){
+    const code=S.pairing.manualCode;
+    try{await navigator.clipboard.writeText(code)}catch{ // plain http on the LAN has no clipboard API
+      const t=document.createElement("textarea");t.value=code;document.body.append(t);t.select();document.execCommand("copy");t.remove()}
+    toast(X.copied);
+  }else if(id==="reset"){$("scrim").classList.add("open");$("r-no").focus()}
+});
+const shut=()=>{$("scrim").classList.remove("open");$("reset")&&$("reset").focus()};
+$("r-no").onclick=shut;$("scrim").onclick=e=>{if(e.target===$("scrim"))shut()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")shut()});
+$("r-yes").onclick=async()=>{$("scrim").classList.remove("open");if(await act("POST","/api/pairing/reset",{}))toast(X.resetDone)};
+
+setInterval(tick,1000);
+setInterval(()=>{if(!busy)poll()},2000);
+poll();
+})();
+</script>
+</body></html>

@@ -1,0 +1,16 @@
+# Next to Mosquitto and Sowel in the same compose project. See README.md.
+services:
+  sowel-matter:
+    image: ghcr.io/adn-dev-adrien/sowel-matter:0.1.0
+    container_name: sowel-matter
+    restart: unless-stopped
+    network_mode: host # Matter discovery is multicast; the page is on port 8083
+    environment:
+      MQTT_URL: mqtt://localhost:1883
+      # MQTT_USERNAME: ""
+      # MQTT_PASSWORD: ""
+      # PORT: 8083
+      # MATTER_PORT: 5540
+      # ALLOWED_HOSTS: sowel-matter.example.org   # extra names the page may be reached by
+    volumes:
+      - ./sowel-matter/data:/app/data # run `chown 1000:1000 ./sowel-matter/data` once

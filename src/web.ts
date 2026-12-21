@@ -42,6 +42,8 @@ function send(res: ServerResponse, status: number, body: object | Buffer, type =
     "Content-Type": `${type}; charset=utf-8`,
     "Content-Length": data.length,
     "Cache-Control": "no-store",
+    // An error may leave an unread body behind: do not reuse that connection.
+    ...(status >= 400 && { Connection: "close" }),
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy":
       "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -56,9 +58,8 @@ function readJson(req: IncomingMessage): Promise<unknown> {
     req.on("data", (c: Buffer) => {
       size += c.length;
       if (size > MAX_BODY) {
-        fail(new ServiceError(400, "invalid", "Body too large"));
-        req.destroy();
-      } else chunks.push(c);
+        fail(new ServiceError(413, "too_large", "Body too large"));
+      } else if (size <= MAX_BODY) chunks.push(c);
     });
     req.on("end", () => {
       try {
