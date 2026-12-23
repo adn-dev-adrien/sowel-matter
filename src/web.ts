@@ -29,6 +29,16 @@ export function hostAllowed(header: string | undefined, extra: readonly string[]
   );
 }
 
+const PLACEHOLDER_TOKENS = ["replace-with-a-long-random-secret", "CHANGE-ME"];
+
+/** Why `UI_TOKEN` cannot guard the page, or null. The page can open pairing: no token, no service. */
+export function uiTokenProblem(token: string | undefined): string | null {
+  if (!token) return "UI_TOKEN is required";
+  if (PLACEHOLDER_TOKENS.includes(token)) return "UI_TOKEN is still the placeholder from the example";
+  if (token.length < 24) return "UI_TOKEN must be at least 24 characters";
+  return null;
+}
+
 /** Constant-time equality of two secrets of any length. */
 export function sameSecret(a: string, b: string): boolean {
   const h = (x: string) => createHash("sha256").update(x).digest();
@@ -53,6 +63,7 @@ function send(res: ServerResponse, status: number, body: object | Buffer, type =
     "Content-Length": data.length,
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
     "Content-Security-Policy":
       "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   });
@@ -67,12 +78,12 @@ export interface WebServer {
 
 /**
  * The page and its socket. HTTP serves the static page and nothing else; everything the page reads
- * or changes goes over one WebSocket (`<base>/ws`), which needs `?token=` equal to `uiToken` when
- * one is set. Sowel's proxy forwards the path as the browser asked it (`/services/<id>/ui/...`)
+ * or changes goes over one WebSocket (`<base>/ws`), which needs `?token=` equal to `uiToken`. Sowel's proxy forwards the path as the browser asked it (`/services/<id>/ui/...`)
  * and adds the token to the socket only, so the page lives at any path ending in `/` and the
  * socket at any path ending in `/ws`.
  */
-export function createWebServer(service: Service, log: Logger, allowedHosts: readonly string[] = [], uiToken = ""): WebServer {
+export function createWebServer(service: Service, log: Logger, allowedHosts: readonly string[] = [], uiToken: string): WebServer {
+  if (!uiToken) throw new Error("createWebServer needs a UI token"); // an empty one would match an empty ?token=
   const extra = allowedHosts.map((h) => h.trim().toLowerCase()).filter(Boolean);
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
   let last = "";
@@ -144,7 +155,7 @@ export function createWebServer(service: Service, log: Logger, allowedHosts: rea
     };
     if (!hostAllowed(req.headers.host, extra) || !originAllowed(req)) return refuse(403, "Forbidden");
     if (!url.pathname.endsWith("/ws")) return refuse(404, "Not Found");
-    if (uiToken && !sameSecret(url.searchParams.get("token") ?? "", uiToken)) return refuse(401, "Unauthorized");
+    if (!sameSecret(url.searchParams.get("token") ?? "", uiToken)) return refuse(401, "Unauthorized");
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
   });
 

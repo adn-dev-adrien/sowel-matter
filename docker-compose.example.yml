@@ -8,7 +8,7 @@ services:
     environment:
       SOWEL_URL: http://localhost:3000 # as this container reaches Sowel
       SOWEL_TOKEN: swa_replace-me # an assistant API token created in Sowel; never commit a real one
-      UI_TOKEN: replace-with-a-long-random-secret # the page's socket requires it (?token=)
+      UI_TOKEN: CHANGE-ME # required, 24+ characters: `openssl rand -hex 32`. The service refuses to start without a real one
       # PORT: 8083
       # MATTER_PORT: 5540
       # ALLOWED_HOSTS: sowel-matter.example.org   # extra names the page may be reached by

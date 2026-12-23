@@ -4,7 +4,7 @@ import { ConfigStore } from "./config.js";
 import { Link } from "./link.js";
 import { createLogger } from "./log.js";
 import { Service } from "./service.js";
-import { createWebServer } from "./web.js";
+import { createWebServer, uiTokenProblem } from "./web.js";
 
 const log = createLogger();
 // "" counts as unset: compose passes an empty string for a blank variable.
@@ -18,10 +18,16 @@ if (!sowelUrl || !sowelToken) {
   log.error("SOWEL_URL and SOWEL_TOKEN are required");
   process.exit(1);
 }
+const uiToken = process.env.UI_TOKEN || "";
+const tokenProblem = uiTokenProblem(uiToken);
+if (tokenProblem) {
+  log.error(`${tokenProblem}. Generate one with: openssl rand -hex 32`);
+  process.exit(1);
+}
 const link = new Link({ url: sowelUrl, token: sowelToken, log });
 const bridge = new Bridge({ port: matterPort, storageDir: resolve(dataDir, "matter"), orders: link, log });
 const service = new Service(link, bridge, new ConfigStore(dataDir, log), log);
-const web = createWebServer(service, log, (process.env.ALLOWED_HOSTS ?? "").split(","), process.env.UI_TOKEN || "");
+const web = createWebServer(service, log, (process.env.ALLOWED_HOSTS ?? "").split(","), uiToken);
 
 let stopping = false;
 async function shutdown(): Promise<void> {

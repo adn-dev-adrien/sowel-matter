@@ -3,7 +3,7 @@ import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import WebSocket from "ws";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createWebServer, hostAllowed, sameSecret, type WebServer } from "../src/web.js";
+import { createWebServer, hostAllowed, sameSecret, uiTokenProblem, type WebServer } from "../src/web.js";
 import { LIGHT, rmDir, startStack, until, type Stack } from "./helpers.js";
 
 const UI_TOKEN = "ui-secret-value";
@@ -27,11 +27,11 @@ afterAll(async () => {
 });
 
 function call(method: string, path: string, headers: Record<string, string> = {}) {
-  return new Promise<{ status: number; text: string }>((ok, fail) => {
+  return new Promise<{ status: number; text: string; headers: Record<string, string | string[] | undefined> }>((ok, fail) => {
     const req = request({ host: "127.0.0.1", port, method, path, headers: { host: `127.0.0.1:${port}`, ...headers } }, (res) => {
       let text = "";
       res.on("data", (c) => (text += c));
-      res.on("end", () => ok({ status: res.statusCode!, text }));
+      res.on("end", () => ok({ status: res.statusCode!, text, headers: res.headers }));
     });
     req.on("error", fail);
     req.end();
@@ -147,15 +147,17 @@ describe("the page socket", () => {
   });
 });
 
-describe("no token configured", () => {
-  it("the socket opens without one (compose install on a closed port)", async () => {
-    const open = createWebServer(s.service, { debug() {}, info() {}, warn() {}, error() {} });
-    await new Promise<void>((r) => open.server.listen(0, "127.0.0.1", r));
-    const p = (open.server.address() as AddressInfo).port;
-    const ws = new WebSocket(`ws://127.0.0.1:${p}/ws`);
-    await new Promise<void>((ok, fail) => (ws.once("open", () => ok()), ws.once("error", fail)));
-    ws.close();
-    open.stop();
+describe("UI token", () => {
+  it("the page is never served without one: the factory throws, and the service refuses a missing, short or placeholder token", () => {
+    expect(() => createWebServer(s.service, { debug() {}, info() {}, warn() {}, error() {} }, [], "")).toThrow();
+    for (const bad of [undefined, "", "short", "replace-with-a-long-random-secret", "CHANGE-ME", "a".repeat(23)]) {
+      expect(uiTokenProblem(bad)).toEqual(expect.any(String));
+    }
+    expect(uiTokenProblem("a".repeat(24))).toBeNull();
+  });
+
+  it("the page answers Referrer-Policy: no-referrer", async () => {
+    expect((await call("GET", "/")).headers["referrer-policy"]).toBe("no-referrer");
   });
 });
 
