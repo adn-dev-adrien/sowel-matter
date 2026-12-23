@@ -97,8 +97,8 @@ describe("pairing window (FR9b)", () => {
 
   it("a second assistant pairs through the same button, and the first keeps working through the window", async () => {
     stack = await startStack();
-    await stack.recipe.equipments([LIGHT]);
-    await stack.recipe.state(LIGHT.id, { reachable: true, on: false });
+    await stack.sowel.equipments([LIGHT]);
+    await stack.sowel.state(LIGHT.id, { reachable: true, on: false });
     await until(() => stack!.link.equipments !== null && stack!.link.states.size === 1);
     stack.service.update(LIGHT.id, { exposed: true, voiceName: null });
     const codes = codesOf(stack);
@@ -118,17 +118,17 @@ describe("pairing window (FR9b)", () => {
     await second.commission(stack.matterPort, codes.passcode);
     await until(() => !stack!.service.view().pairing.open);
     await light.commandsOf(OnOffClient).off!();
-    expect(stack.recipe.orders.map((o) => o.payload.command)).toEqual(["on", "off"]);
+    expect(stack.sowel.intents.map((o) => o.intent)).toEqual(["turn_on", "turn_off"]);
   });
 
   it("after the last assistant removes the bridge, the equipments keep their current name and state", async () => {
     stack = await startStack();
     const s = stack;
-    await s.recipe.equipments([LIGHT]);
-    await until(() => s.link.equipments !== null);
+    await s.sowel.equipments([LIGHT]);
+    await until(() => s.link.equipments?.size === 1);
     s.service.update(LIGHT.id, { exposed: true, voiceName: null }); // created unreachable, under its first name
     await until(() => s.bridge.endpointNumber(LIGHT.id) !== undefined);
-    await s.recipe.state(LIGHT.id, { reachable: true, on: true });
+    await s.sowel.state(LIGHT.id, { reachable: true, on: true });
     s.service.update(LIGHT.id, { exposed: true, voiceName: "Bureau" });
     const read = async () => {
       const ctl = await controller();

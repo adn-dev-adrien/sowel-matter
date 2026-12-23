@@ -1,7 +1,7 @@
 {
   "name": "sowel-matter",
-  "version": "0.1.0",
-  "description": "Local Matter bridge exposing Sowel equipments to Alexa, through MQTT",
+  "version": "0.2.0",
+  "description": "Local Matter bridge exposing Sowel equipments to Alexa, through Sowel's API",
   "license": "AGPL-3.0-only",
   "type": "module",
   "private": true,
@@ -17,14 +17,14 @@
   "dependencies": {
     "@matter/main": "0.18.2",
     "@matter/nodejs": "0.18.2",
-    "mqtt": "^5.18.0",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",
     "@types/node": "^24.19.5",
     "@types/qrcode": "^1.5.6",
-    "aedes": "^2.1.0",
+    "@types/ws": "^8.18.2",
     "jsdom": "^31.3.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"

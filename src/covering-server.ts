@@ -11,23 +11,28 @@ import type { Command, Orders } from "./orders.js";
 
 const STOPPED = WindowCovering.MovementStatus.Stopped;
 
-/** Matter: hundredths of a percent, 0 = open. MQTT: 0-100, 100 = open. */
-export const matterToMqttPosition = (percent100ths: number): number => Math.round((10000 - percent100ths) / 100);
-export const mqttToMatterPosition = (position: number): number => Math.round((100 - position) * 100);
+/** Matter: hundredths of a percent, 0 = open. Sowel: 0-100, 100 = open. */
+export const matterToSowelPosition = (percent100ths: number): number => Math.round((10000 - percent100ths) / 100);
+export const sowelToMatterPosition = (position: number): number => Math.round((100 - position) * 100);
 
 /**
  * The Window Covering behaviors of one shutter or gate. matter.js 0.18.2 runs `handleMovement` as
  * an unawaited background worker, so a failure thrown there never becomes the command's status:
  * the order leaves from the command handlers, awaited, BEFORE the library touches its state.
  * `handleMovement` does nothing: its default would jump the current position to the target; the
- * position only moves when the recipe reports it.
+ * position only moves when Sowel reports it.
+ * A gate takes only open and close from Sowel: a go-to-percent at either end is translated to
+ * that order, a middle value and Stop are refused here as a Matter failure, with no request.
  */
-export function createCoveringServer(id: string, orders: Orders, positionAware: boolean): Behavior.Type {
+export function createCoveringServer(id: string, orders: Orders, positionAware: boolean, gate = false): Behavior.Type {
   const run = async (command: Command, position?: number): Promise<void> => {
     const result = await orders.send(id, command, position);
     if (!result.success) {
       throw new StatusResponseError(result.error ?? "The equipment did not answer", Status.Failure);
     }
+  };
+  const onlyEnds = (what: string): never => {
+    throw new StatusResponseError(`A gate cannot ${what}: only fully open or fully closed`, Status.Failure);
   };
   // After the order, the library's state writes are synchronous: take the lock first (see on/off).
   const lock = async (behavior: {
@@ -53,12 +58,17 @@ export function createCoveringServer(id: string, orders: Orders, positionAware: 
         await super.downOrClose();
       }
       override async stopMotion() {
+        if (gate) onlyEnds("stop");
         await run("stop");
         await lock(this);
         await super.stopMotion();
       }
       override async goToLiftPercentage(request: WindowCovering.GoToLiftPercentageRequest) {
-        await run("position", matterToMqttPosition(request.liftPercent100thsValue));
+        const p = request.liftPercent100thsValue;
+        if (!gate) await run("position", matterToSowelPosition(p));
+        else if (p === 0) await run("open");
+        else if (p === 10000) await run("close");
+        else onlyEnds("stop half way");
         await lock(this);
         await super.goToLiftPercentage(request);
       }

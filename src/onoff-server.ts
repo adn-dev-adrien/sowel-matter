@@ -8,17 +8,16 @@ import type { Orders } from "./orders.js";
 /**
  * The On/Off behavior of one exposed equipment, a class per equipment closing over its id and
  * orders (matter.js instantiates behaviors itself). Orders leave only from these handlers: the
- * MQTT to Matter direction writes the attribute with `endpoint.set()`, which never gets here.
- * Toggle becomes the explicit opposite of the attribute, which a confirmed order updates before
- * Sowel's report comes back: no message ever carries a toggle.
+ * Sowel to Matter direction writes the attribute with `endpoint.set()`, which never gets here.
+ * Toggle is the `toggle` intent: Sowel sends the explicit opposite of its own state, never a TOGGLE order.
  */
 export function createOnOffServer(id: string, orders: Orders, log: Logger): Behavior.Type {
-  async function sendOrder(on: boolean): Promise<void> {
-    const result = await orders.send(id, on ? "on" : "off");
+  async function sendOrder(command: "on" | "off" | "toggle"): Promise<void> {
+    const result = await orders.send(id, command);
     if (result.success) return;
     const message = result.error ?? "The equipment did not answer";
     // The Lighting timers call off() outside any command: the throw reaches no controller there.
-    log.warn("Matter On/Off order not sent", { id, on, reason: message });
+    log.warn("Matter On/Off order not sent", { id, command, reason: message });
     throw new StatusResponseError(message, Status.Failure);
   }
 
@@ -31,21 +30,21 @@ export function createOnOffServer(id: string, orders: Orders, log: Logger): Beha
     }
 
     override async on() {
-      await sendOrder(true);
+      await sendOrder("on");
       await this.#lockForWrite();
       await super.on();
     }
 
     override async off() {
-      await sendOrder(false);
+      await sendOrder("off");
       await this.#lockForWrite();
       await super.off();
     }
 
-    /** Unknown is mirrored as off, so the order is `on`. */
+    /** Sowel reads its own state and sends the explicit opposite; the mirror follows the attribute (unknown shows as off). */
     override async toggle() {
       const target = !this.state.onOff;
-      await sendOrder(target);
+      await sendOrder("toggle");
       await this.#lockForWrite();
       if (target) await super.on();
       else await super.off();
