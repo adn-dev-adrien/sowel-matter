@@ -252,15 +252,17 @@ export async function startStack(opts: { dir?: string; sowel?: FakeSowel; sowelD
   // (the Bridge then logs "could not start" and a later openPairing says "not running"). Pick again.
   let matterPort = 0;
   let bridge!: Bridge;
+  let config!: ConfigStore;
+  let service!: Service;
   for (let attempt = 1; ; attempt++) {
     matterPort = await freeUdpPort();
     bridge = new Bridge({ port: matterPort, storageDir: join(dir, "matter"), orders: link, log, pairingWindowMs: opts.pairingWindowMs });
+    config = new ConfigStore(dir, log);
+    service = new Service(link, bridge, config, log); // before start: the saved endpoints are queued ahead of it
     await bridge.start();
     if (bridge.running) break;
     if (attempt === 5) throw new Error(bridge.error ?? "The Matter bridge did not start");
   }
-  const config = new ConfigStore(dir, log);
-  const service = new Service(link, bridge, config, log);
   if (!opts.sowelDown) await until(() => link.online, 8000, "the Sowel link");
   return {
     dir, logs, sowel, link, bridge, config, service, matterPort,
