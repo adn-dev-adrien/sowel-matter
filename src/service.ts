@@ -1,7 +1,7 @@
 import type { Bridge, Desired, PairingView } from "./bridge.js";
 import type { ConfigStore, Entry } from "./config.js";
 import type { MirroredState } from "./endpoints.js";
-import { mqttToMatterPosition } from "./covering-server.js";
+import { sowelToMatterPosition } from "./covering-server.js";
 import type { Equipment, Link } from "./link.js";
 import { errMessage, type Logger } from "./log.js";
 import { collisionKey, effectiveName, MAX_NAME_BYTES, utf8Length } from "./names.js";
@@ -32,9 +32,11 @@ export interface EquipmentView {
 }
 
 export interface StateView {
-  broker: boolean;
+  /** Sowel answers and the list is loaded. */
   sowel: boolean;
-  /** The recipe has published its list at least once. */
+  /** Sowel refused the token. */
+  refused: boolean;
+  /** The equipment list has been loaded at least once. */
   listed: boolean;
   paired: boolean;
   error?: string;
@@ -42,7 +44,7 @@ export interface StateView {
   equipments: EquipmentView[];
 }
 
-/** The exposure settings, the recipe's list and the Matter bridge, kept in line. */
+/** The exposure settings, Sowel's list and the Matter bridge, kept in line. */
 export class Service {
   constructor(
     private readonly link: Link,
@@ -50,7 +52,7 @@ export class Service {
     private readonly config: ConfigStore,
     private readonly log: Logger,
   ) {
-    // The saved description stands in for the recipe's list until it speaks, so that the bridge
+    // The saved description stands in for Sowel's list until it is loaded, so that the bridge
     // comes back with its endpoints and Alexa never sees them vanish at a restart.
     this.push();
     link.on("change", () => {
@@ -68,7 +70,7 @@ export class Service {
     return new Map(
       [...this.config.entries].map(([id, e]) => [
         id,
-        { id, name: e.name, zone: e.zone, kind: e.kind, position: e.position, openRefused: false },
+        { id, name: e.name, zone: e.zone, kind: e.kind, position: e.position, openRefused: false, capable: true },
       ]),
     );
   }
@@ -98,7 +100,7 @@ export class Service {
   }
 
   private reachable(id: string): boolean {
-    return this.link.brokerUp && this.link.sowelOnline && this.link.states.get(id)?.reachable === true;
+    return this.link.online && this.link.states.get(id)?.reachable === true;
   }
 
   desired(): Desired[] {
@@ -111,7 +113,7 @@ export class Service {
       else if (e.kind === "gate") {
         state = { kind: "lift", percent100ths: st?.gate === "open" ? 0 : st?.gate === "closed" ? 10000 : null };
       } else {
-        state = { kind: "lift", percent100ths: st?.position == null ? null : mqttToMatterPosition(st.position) };
+        state = { kind: "lift", percent100ths: st?.position == null ? null : sowelToMatterPosition(st.position) };
       }
       out.push({
         id: e.id,
@@ -126,7 +128,8 @@ export class Service {
   }
 
   view(): StateView {
-    const catalog = [...this.catalog().values()];
+    // An equipment Sowel does not offer an intent for now stays listed only if the owner chose it.
+    const catalog = [...this.catalog().values()].filter((e) => e.capable || this.config.entries.has(e.id));
     const byName = new Map<string, Equipment[]>();
     for (const e of catalog) {
       if (!this.config.entries.get(e.id)?.exposed) continue;
@@ -135,8 +138,8 @@ export class Service {
     }
     const pairing = this.bridge.pairing;
     return {
-      broker: this.link.brokerUp,
-      sowel: this.link.sowelOnline,
+      sowel: this.link.online,
+      refused: this.link.refused,
       listed: this.link.equipments !== null,
       paired: this.bridge.paired,
       ...(this.bridge.error && { error: this.bridge.error }),

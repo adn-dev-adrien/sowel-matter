@@ -15,16 +15,15 @@ let shutter: Ep;
 let gate: Ep;
 
 const commands = (ep: Ep, client: unknown) => ep.commandsOf(client);
-const sent = () => s.recipe.orders.map((o) => o.payload.command);
+const sent = () => s.sowel.intents.map((o) => o.intent);
 const reachable = (ep: Ep) => (ep.state.bridgedDeviceBasicInformation as { reachable: boolean }).reachable;
 const onOff = () => (light.state.onOff as { onOff: boolean }).onOff;
 const lift = (ep: Ep) => (ep.state.windowCovering as { currentPositionLiftPercent100ths: number | null }).currentPositionLiftPercent100ths;
 
 async function reachableAll() {
-  await s.recipe.online();
-  await s.recipe.state(LIGHT.id, { reachable: true, on: false });
-  await s.recipe.state(SHUTTER.id, { reachable: true, position: 100 });
-  await s.recipe.state(GATE.id, { reachable: true, gate: "closed" });
+  await s.sowel.state(LIGHT.id, { reachable: true, on: false });
+  await s.sowel.state(SHUTTER.id, { reachable: true, position: 100 });
+  await s.sowel.state(GATE.id, { reachable: true, gate: "closed" });
   await until(() => reachable(light) && reachable(shutter) && reachable(gate), 8000, "all reachable");
   // Let the bridge finish mirroring these states: a late mirror would undo what a test sets.
   await until(() => !onOff() && lift(shutter) === 0 && lift(gate) === 10000, 8000, "states mirrored");
@@ -32,9 +31,9 @@ async function reachableAll() {
 
 beforeAll(async () => {
   s = await startStack();
-  await s.recipe.equipments([LIGHT, SHUTTER, GATE]);
-  for (const e of [LIGHT, SHUTTER, GATE]) await s.recipe.state(e.id, { reachable: true });
-  await until(() => s.link.equipments?.size === 3 && s.link.states.size === 3, 8000, "recipe data");
+  await s.sowel.equipments([LIGHT, SHUTTER, GATE]);
+  for (const e of [LIGHT, SHUTTER, GATE]) await s.sowel.state(e.id, { reachable: true });
+  await until(() => s.link.equipments?.size === 3 && s.link.states.size === 3, 8000, "Sowel data");
   for (const e of [LIGHT, SHUTTER, GATE]) s.service.update(e.id, { exposed: true, voiceName: null });
   await until(() => [LIGHT, SHUTTER, GATE].every((e) => s.bridge.endpointNumber(e.id) !== undefined), 8000, "endpoints");
   ctl = await createController();
@@ -44,9 +43,9 @@ beforeAll(async () => {
   shutter = await endpointOf(peer, "WindowCovering");
   gate = [...peer.endpoints].filter((e) => e.type.name.includes("WindowCovering"))[1] as unknown as Ep;
   // the controller's subscription is live once it hears a change
-  await s.recipe.state(LIGHT.id, { reachable: true, on: true });
+  await s.sowel.state(LIGHT.id, { reachable: true, on: true });
   await until(() => onOff(), 15000, "subscription");
-  await s.recipe.state(LIGHT.id, { reachable: true, on: false });
+  await s.sowel.state(LIGHT.id, { reachable: true, on: false });
   await until(() => !onOff(), 15000, "subscription");
 });
 
@@ -57,83 +56,85 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  s.recipe.orders.length = 0;
-  s.recipe.respond = () => ({ success: true });
+  s.sowel.intents.length = 0;
+  s.sowel.respond = () => ({ body: { result: "sent", orders: [] } });
   await reachableAll();
 });
 
-describe("lights and plugs: explicit orders only (FR1)", () => {
-  it("On twice sends two `on`; the lamp stays on", async () => {
+describe("lights and plugs: intents only (FR1)", () => {
+  it("On twice sends two `turn_on`; the lamp stays on", async () => {
     await commands(light, OnOffClient).on!();
     await commands(light, OnOffClient).on!();
-    expect(sent()).toEqual(["on", "on"]);
+    expect(sent()).toEqual(["turn_on", "turn_on"]);
     await until(() => onOff()); // the controller hears the new state through its subscription
   });
 
-  it("Toggle while the recipe says on sends `off`", async () => {
-    await s.recipe.state(LIGHT.id, { reachable: true, on: true });
+  it("Toggle is the `toggle` intent, whatever Sowel last said", async () => {
+    await s.sowel.state(LIGHT.id, { reachable: true, on: true });
     await until(() => onOff());
     await commands(light, OnOffClient).toggle!();
-    expect(sent()).toEqual(["off"]);
-  });
-
-  it("Toggle while the state is unknown counts as off and sends `on`", async () => {
-    await s.recipe.state(LIGHT.id, { reachable: true, on: true });
-    await until(() => onOff());
-    await s.recipe.state(LIGHT.id, { reachable: true, on: null });
+    await s.sowel.state(LIGHT.id, { reachable: true, on: null });
     await until(() => !onOff());
     await commands(light, OnOffClient).toggle!();
-    expect(sent()).toEqual(["on"]);
+    expect(sent()).toEqual(["toggle", "toggle"]);
   });
 
-  it("Toggle right after a confirmed On sends `off`, before the recipe has reported the new state", async () => {
-    await commands(light, OnOffClient).on!();
-    await commands(light, OnOffClient).toggle!();
-    expect(sent()).toEqual(["on", "off"]);
+  it("Off sends `turn_off`", async () => {
+    await commands(light, OnOffClient).off!();
+    expect(sent()).toEqual(["turn_off"]);
   });
 
-  it("no message ever carries a toggle, and orders are QoS 0, never retained", async () => {
+  it("a request is the intent and nothing else: no alias, no order value, no value without a position, and the token", async () => {
     await commands(light, OnOffClient).on!();
     await commands(light, OnOffClient).toggle!();
     await commands(light, OnOffClient).off!();
-    expect(s.recipe.orders.length).toBe(3);
-    for (const o of s.recipe.orders) {
-      expect(o.payload.command).toMatch(/^(on|off)$/);
-      expect(o.qos).toBe(0);
-      expect(o.retained).toBe(false);
+    expect(s.sowel.intents.length).toBe(3);
+    for (const i of s.sowel.intents) {
+      expect(i.keys).toEqual(["intent"]);
+      expect(i.auth).toBe("Bearer swa_test-token");
     }
   });
 
-  it("a state message updates the attribute and sends no command", async () => {
-    await s.recipe.state(LIGHT.id, { reachable: true, on: true });
+  it("a state event updates the attribute and sends no command", async () => {
+    await s.sowel.state(LIGHT.id, { reachable: true, on: true });
     await until(() => onOff());
-    await s.recipe.state(LIGHT.id, { reachable: true, on: false });
+    await s.sowel.state(LIGHT.id, { reachable: true, on: false });
     await until(() => !onOff());
     expect(sent()).toEqual([]);
   });
 });
 
-describe("failures (FR3)", () => {
-  it("success:false is a Matter failure and the attribute does not move", async () => {
-    s.recipe.respond = () => ({ success: false, error: "refused" });
+describe("failures (FR2)", () => {
+  it("`refused` is a Matter failure, the reason is logged, the attribute does not move, nothing is retried", async () => {
+    s.sowel.respond = () => ({ body: { result: "refused", reason: "impulse_lock" } });
     await expect(commands(light, OnOffClient).on!()).rejects.toThrow();
-    expect(sent()).toEqual(["on"]);
+    expect(sent()).toEqual(["turn_on"]);
     expect(onOff()).toBe(false);
+    expect(s.logs.join("\n")).toContain("impulse_lock");
   });
 
-  it("no response in 5 s is a failure, and a late response changes nothing", async () => {
-    s.recipe.respond = () => null;
+  it("`failed` and a plain HTTP error are Matter failures; `noop` is a success", async () => {
+    s.sowel.respond = () => ({ body: { result: "failed", reason: "unreachable", orders: [] } });
+    await expect(commands(light, OnOffClient).on!()).rejects.toThrow();
+    s.sowel.respond = () => ({ status: 500, body: { error: "boom" } });
+    await expect(commands(light, OnOffClient).on!()).rejects.toThrow();
+    s.sowel.respond = () => ({ body: { result: "noop" } });
+    await commands(light, OnOffClient).on!();
+    expect(sent()).toEqual(["turn_on", "turn_on", "turn_on"]);
+  });
+
+  it("no answer in 5 s is a failure, and nothing is sent again", async () => {
+    s.sowel.respond = () => null;
     const t = Date.now();
     await expect(commands(light, OnOffClient).on!()).rejects.toThrow();
     expect(Date.now() - t).toBeGreaterThanOrEqual(4900);
-    s.recipe.respondLate(LIGHT.id, s.recipe.orders[0]!.payload.tx);
-    s.recipe.respondLate(LIGHT.id, 424242); // unknown tx
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sent()).toEqual(["turn_on"]);
     expect(onOff()).toBe(false);
   }, 15000);
 
   it("an unreachable equipment fails at once and sends nothing", async () => {
-    await s.recipe.state(LIGHT.id, { reachable: false });
+    await s.sowel.state(LIGHT.id, { reachable: false });
     await until(() => !reachable(light));
     const t = Date.now();
     await expect(commands(light, OnOffClient).on!()).rejects.toThrow();
@@ -141,32 +142,33 @@ describe("failures (FR3)", () => {
     expect(sent()).toEqual([]);
   });
 
-  it("recipe offline: every endpoint unreachable, orders fail at once; online again: real state", async () => {
-    await s.recipe.offline();
-    await until(() => !reachable(light) && !reachable(shutter) && !reachable(gate));
+  it("an equipment Sowel stops offering intents for is unreachable, and keeps its endpoint", async () => {
+    const before = s.bridge.endpointNumber(LIGHT.id);
+    s.sowel.setCapable(LIGHT.id, false);
+    await until(() => !reachable(light));
+    expect(s.bridge.endpointNumber(LIGHT.id)).toBe(before);
     await expect(commands(light, OnOffClient).on!()).rejects.toThrow();
-    await expect(commands(gate, WindowCoveringClient).downOrClose!()).rejects.toThrow();
     expect(sent()).toEqual([]);
-
-    await s.recipe.online();
-    await until(() => reachable(light) && reachable(shutter) && reachable(gate));
+    s.sowel.setCapable(LIGHT.id, true);
+    await until(() => reachable(light));
     await commands(light, OnOffClient).on!();
-    expect(sent()).toEqual(["on"]);
+    expect(sent()).toEqual(["turn_on"]);
   });
 
-  it("broker down: orders fail at once, nothing is sent now or when it comes back", async () => {
-    await s.broker.cut();
-    await until(() => !s.link.brokerUp, 8000, "link down");
-    await until(() => !reachable(light), 8000, "unreachable");
+  it("Sowel down: every endpoint unreachable, orders fail at once, nothing is sent now or when it comes back", async () => {
+    await s.sowel.cut();
+    await until(() => !s.link.online, 8000, "link down");
+    await until(() => !reachable(light) && !reachable(shutter) && !reachable(gate), 8000, "unreachable");
     const t = Date.now();
     await expect(commands(light, OnOffClient).on!()).rejects.toThrow();
+    await expect(commands(gate, WindowCoveringClient).downOrClose!()).rejects.toThrow();
     expect(Date.now() - t).toBeLessThan(1500);
 
-    await s.broker.restore();
-    await until(() => s.link.brokerUp && s.recipe.connected, 15000, "reconnection");
-    await s.recipe.online();
-    await until(() => reachable(light), 8000, "reachable again");
+    await s.sowel.restore();
+    await until(() => reachable(light) && reachable(shutter) && reachable(gate), 15000, "reachable again with the real state");
     expect(sent()).toEqual([]);
+    await commands(light, OnOffClient).on!();
+    expect(sent()).toEqual(["turn_on"]);
   }, 40000);
 });
 
@@ -180,26 +182,26 @@ describe("covers and gates", () => {
 
   it("Matter position (hundredths, 0 = open) becomes 0-100 with 100 = open", async () => {
     await commands(shutter, WindowCoveringClient).goToLiftPercentage!({ liftPercent100thsValue: 3000 });
-    expect(s.recipe.orders[0]!.payload).toMatchObject({ command: "position", position: 70 });
+    expect(s.sowel.intents[0]).toMatchObject({ intent: "set_position", value: 70, keys: ["intent", "value"] });
   });
 
   it("a reported position maps the other way", async () => {
-    await s.recipe.state(SHUTTER.id, { reachable: true, position: 25 });
+    await s.sowel.state(SHUTTER.id, { reachable: true, position: 25 });
     await until(() => lift(shutter) === 7500);
-    await s.recipe.state(SHUTTER.id, { reachable: true, position: 100 });
+    await s.sowel.state(SHUTTER.id, { reachable: true, position: 100 });
     await until(() => lift(shutter) === 0);
     expect(sent()).toEqual([]);
   });
 
-  it("the gate state shows as open / closed / unknown, and the recipe's refusal is a Matter failure", async () => {
-    await s.recipe.state(GATE.id, { reachable: true, gate: "open" });
+  it("the gate state shows as open / closed / unknown, and Sowel's refusal is a Matter failure", async () => {
+    await s.sowel.state(GATE.id, { reachable: true, gate: "open" });
     await until(() => lift(gate) === 0);
-    await s.recipe.state(GATE.id, { reachable: true, gate: "closed" });
+    await s.sowel.state(GATE.id, { reachable: true, gate: "closed" });
     await until(() => lift(gate) === 10000);
-    await s.recipe.state(GATE.id, { reachable: true, gate: null });
+    await s.sowel.state(GATE.id, { reachable: true, gate: null });
     await until(() => lift(gate) === null);
 
-    s.recipe.respond = (o) => (o.payload.command === "open" ? { success: false, error: "confirmation required" } : { success: true });
+    s.sowel.respond = (o) => (o.intent === "open" ? { body: { result: "refused", reason: "confirmation_required" } } : { body: { result: "sent", orders: [] } });
     await expect(commands(gate, WindowCoveringClient).upOrOpen!()).rejects.toThrow();
     await commands(gate, WindowCoveringClient).downOrClose!();
     expect(sent()).toEqual(["open", "close"]);

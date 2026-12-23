@@ -2,7 +2,7 @@ import "../src/matter-config.js";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { ServiceError } from "../src/service.js";
-import { GATE, LIGHT, rmDir, SHUTTER, startStack, until, type Stack } from "./helpers.js";
+import { GATE, LIGHT, rmDir, SHUTTER, startStack, until, type SimpleEquipment, type Stack } from "./helpers.js";
 
 let stack: Stack | undefined;
 afterEach(async () => {
@@ -11,10 +11,10 @@ afterEach(async () => {
   stack = undefined;
 });
 
-async function publish(s: Stack, list: object[]) {
-  await s.recipe.equipments(list);
-  for (const e of list as { id: string }[]) await s.recipe.state(e.id, { reachable: true, on: false, position: 100 });
-  await until(() => s.link.equipments?.size === list.length && list.every((e) => s.link.states.has((e as { id: string }).id)), 8000, "recipe data");
+async function publish(s: Stack, list: SimpleEquipment[]) {
+  await s.sowel.equipments(list);
+  for (const e of list as { id: string }[]) await s.sowel.state(e.id, { reachable: true, on: false, position: 100 });
+  await until(() => s.link.equipments?.size === list.length && list.every((e) => s.link.states.has((e as { id: string }).id)), 8000, "Sowel data");
 }
 
 const refusal = (fn: () => void): ServiceError => {
@@ -100,7 +100,7 @@ describe("stable identity (FR7) and startup (FR5)", () => {
     expect(stack.bridge.endpointNumber(SHUTTER.id)).toBe(numbers[1]);
   });
 
-  it("a restart brings the endpoints back at once, unreachable, before the recipe says anything", async () => {
+  it("a restart brings the endpoints back at once, unreachable, before Sowel has been reached", async () => {
     stack = await startStack();
     await publish(stack, [LIGHT, GATE]);
     stack.service.update(LIGHT.id, { exposed: true, voiceName: "Salon" });
@@ -110,13 +110,14 @@ describe("stable identity (FR7) and startup (FR5)", () => {
     const dir = stack.dir;
     await stack.stop();
 
-    stack = await startStack({ dir, recipeOnline: false }); // a new, empty broker: no list yet
+    stack = await startStack({ dir, sowelDown: true }); // Sowel is down: no list yet
     expect(stack.link.equipments).toBeNull();
     expect([stack.bridge.endpointNumber(LIGHT.id), stack.bridge.endpointNumber(GATE.id)]).toEqual(numbers);
     expect(label(stack, LIGHT.id)).toBe("Salon");
     expect(stack.service.view().equipments.every((e) => !e.reachable)).toBe(true);
 
-    // the list arrives without the gate: only then does it leave
+    // Sowel comes back with a list without the gate: only then does it leave
+    await stack.sowel.restore();
     await publish(stack, [LIGHT]);
     await until(() => stack!.bridge.endpointNumber(GATE.id) === undefined);
     expect(stack.bridge.endpointNumber(LIGHT.id)).toBe(numbers[0]);

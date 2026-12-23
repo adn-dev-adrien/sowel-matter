@@ -12,7 +12,7 @@ import type { Orders } from "./orders.js";
 
 export type Kind = "light" | "plug" | "cover" | "gate";
 
-/** What the recipe says about the equipment, in Matter's terms. */
+/** What Sowel says about the equipment, in Matter's terms. */
 export type MirroredState =
   | { kind: "onoff"; on: boolean }
   /** Lift in 100ths of a percent (0 = open, 10000 = closed); null = unknown. */
@@ -89,7 +89,7 @@ export function createBridgedEndpoint(spec: EndpointSpec): BridgedEndpoint {
   }
 
   // Always compared with what the endpoint holds now, not with what was last written: a Matter
-  // command moves an attribute without the recipe's say, and matter.js puts the creation values
+  // command moves an attribute without Sowel's say, and matter.js puts the creation values
   // back when the last assistant removes the bridge.
   const state = () =>
     endpoint.state as unknown as {

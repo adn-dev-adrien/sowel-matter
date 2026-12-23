@@ -11,16 +11,16 @@ import type { Command, Orders } from "./orders.js";
 
 const STOPPED = WindowCovering.MovementStatus.Stopped;
 
-/** Matter: hundredths of a percent, 0 = open. MQTT: 0-100, 100 = open. */
-export const matterToMqttPosition = (percent100ths: number): number => Math.round((10000 - percent100ths) / 100);
-export const mqttToMatterPosition = (position: number): number => Math.round((100 - position) * 100);
+/** Matter: hundredths of a percent, 0 = open. Sowel: 0-100, 100 = open. */
+export const matterToSowelPosition = (percent100ths: number): number => Math.round((10000 - percent100ths) / 100);
+export const sowelToMatterPosition = (position: number): number => Math.round((100 - position) * 100);
 
 /**
  * The Window Covering behaviors of one shutter or gate. matter.js 0.18.2 runs `handleMovement` as
  * an unawaited background worker, so a failure thrown there never becomes the command's status:
  * the order leaves from the command handlers, awaited, BEFORE the library touches its state.
  * `handleMovement` does nothing: its default would jump the current position to the target; the
- * position only moves when the recipe reports it.
+ * position only moves when Sowel reports it.
  */
 export function createCoveringServer(id: string, orders: Orders, positionAware: boolean): Behavior.Type {
   const run = async (command: Command, position?: number): Promise<void> => {
@@ -58,7 +58,7 @@ export function createCoveringServer(id: string, orders: Orders, positionAware: 
         await super.stopMotion();
       }
       override async goToLiftPercentage(request: WindowCovering.GoToLiftPercentageRequest) {
-        await run("position", matterToMqttPosition(request.liftPercent100thsValue));
+        await run("position", matterToSowelPosition(request.liftPercent100thsValue));
         await lock(this);
         await super.goToLiftPercentage(request);
       }

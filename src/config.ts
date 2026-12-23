@@ -6,8 +6,8 @@ import { errMessage, type Logger } from "./log.js";
 export const KINDS: readonly Kind[] = ["light", "plug", "cover", "gate"];
 
 /**
- * What the owner chose for one equipment, plus the last description the recipe gave of it: that
- * copy lets the bridge come back with the same endpoints before the recipe has said anything.
+ * What the owner chose for one equipment, plus the last description Sowel gave of it: that
+ * copy lets the bridge come back with the same endpoints before Sowel has been reached.
  */
 export interface Entry {
   exposed: boolean;
