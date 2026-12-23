@@ -1,0 +1,74 @@
+{
+  "id": "sowel-matter",
+  "name": "Sowel Matter",
+  "description": {
+    "en": "Exposes Sowel lights, plugs, shutters and gates to Alexa as a local Matter bridge.",
+    "fr": "Expose les lampes, prises, volets et portails de Sowel à Alexa par un pont Matter local."
+  },
+  "icon": "Mic",
+  "version": "1.0.0",
+  "upstreamVersion": "0.2.0",
+  "image": "ghcr.io/adn-dev-adrien/sowel-matter",
+  "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "architectures": [
+    "amd64",
+    "arm64"
+  ],
+  "owner": "adn-dev-adrien",
+  "documentation": "https://github.com/adn-dev-adrien/sowel-matter#readme",
+  "changelog": "https://github.com/adn-dev-adrien/sowel-matter/releases",
+  "_todo": [
+    "digest: placeholder, set it from the first tagged image (owner's decision to tag).",
+    "env SOWEL_TOKEN: add \"SOWEL_TOKEN\": \"{{sowel.token}}\" when Sowel gives a service an assistant-scoped token (PR mchacher/sowel#1477 and its catalog side). Until then a manual install sets SOWEL_TOKEN by hand.",
+    "owner: \"adn-dev-adrien\" is not an official owner for Sowel's validator today; Marc decides how a service of this repo enters the catalog. version, upstreamVersion: set by the release process.",
+    "Delete this _todo key: it is not part of the format."
+  ],
+  "manifest": {
+    "user": "1000:1000",
+    "memoryMb": 256,
+    "network": "host",
+    "multiple": false,
+    "sowelApi": true,
+    "volumes": [
+      {
+        "name": "data",
+        "path": "/app/data"
+      }
+    ],
+    "ports": [
+      {
+        "port": 8083,
+        "protocol": "tcp"
+      },
+      {
+        "port": 5540,
+        "protocol": "udp"
+      }
+    ],
+    "env": {
+      "SOWEL_URL": "{{sowel.url}}",
+      "UI_TOKEN": "{{secrets.ui}}"
+    },
+    "files": [],
+    "inputs": [],
+    "secrets": [
+      {
+        "key": "ui"
+      }
+    ],
+    "requires": [],
+    "provides": [],
+    "health": {
+      "type": "tcp",
+      "port": 8083,
+      "startTimeoutS": 30
+    },
+    "backup": false,
+    "ui": {
+      "port": 8083,
+      "path": "/",
+      "websocket": true,
+      "tokenSecret": "ui"
+    }
+  }
+}

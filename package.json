@@ -1,6 +1,6 @@
 {
   "name": "sowel-matter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local Matter bridge exposing Sowel equipments to Alexa, through Sowel's API",
   "license": "AGPL-3.0-only",
   "type": "module",
