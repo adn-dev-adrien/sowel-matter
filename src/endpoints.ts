@@ -69,7 +69,7 @@ export function createBridgedEndpoint(spec: EndpointSpec): BridgedEndpoint {
     );
   } else {
     const isGate = kind === "gate";
-    const server = createCoveringServer(equipmentId, spec.orders, spec.positionAware);
+    const server = createCoveringServer(equipmentId, spec.orders, spec.positionAware, isGate);
     const position = spec.state.kind === "lift" ? spec.state.percent100ths : null;
     const covering = {
       type: isGate ? WindowCovering.WindowCoveringType.Unknown : WindowCovering.WindowCoveringType.Rollershade,

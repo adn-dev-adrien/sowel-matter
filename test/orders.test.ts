@@ -173,6 +173,15 @@ describe("failures (FR2)", () => {
 });
 
 describe("covers and gates", () => {
+  it("a gate driven by position: the ends become open / close, anything else is a Matter failure with no request", async () => {
+    await commands(gate, WindowCoveringClient).goToLiftPercentage!({ liftPercent100thsValue: 0 });
+    await commands(gate, WindowCoveringClient).goToLiftPercentage!({ liftPercent100thsValue: 10000 });
+    expect(sent()).toEqual(["open", "close"]);
+    await expect(commands(gate, WindowCoveringClient).goToLiftPercentage!({ liftPercent100thsValue: 5000 })).rejects.toThrow();
+    await expect(commands(gate, WindowCoveringClient).stopMotion!()).rejects.toThrow();
+    expect(sent()).toEqual(["open", "close"]);
+  });
+
   it("open / close / stop are explicit commands", async () => {
     await commands(shutter, WindowCoveringClient).upOrOpen!();
     await commands(shutter, WindowCoveringClient).downOrClose!();
