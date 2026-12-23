@@ -78,8 +78,9 @@ the browser asked it (no prefix stripped), and adds the interface token (`ui.tok
 as `?token=`. So:
 - HTTP serves the static page (any GET path ending in `/`) and nothing else; relative URLs only, any base path.
 - Every read of state and codes and every write (expose, voice name, open or close pairing, reset) goes through one
-  WebSocket at `<base>/ws` (any path ending in `/ws`), refused without `?token=` equal to `UI_TOKEN` when it is set
-  (constant-time comparison). The pairing codes are only ever sent on it, only while pairing is open.
+  WebSocket at `<base>/ws` (any path ending in `/ws`), refused without `?token=` equal to `UI_TOKEN`
+  (constant-time comparison). `UI_TOKEN` is required: the service exits at start when it is missing, under 24 characters
+  or a placeholder of the examples (`openssl rand -hex 32`). The page answers `Referrer-Policy: no-referrer`. The pairing codes are only ever sent on it, only while pairing is open.
 - Kept from spec 001: the Host check (DNS rebinding) and pairing closed by default, opened 10 min by the button. Added:
   a browser's Origin on the socket must be this host; Sowel's proxy sends none.
 - The page listens on all interfaces (Sowel in a bridge network reaches a host-network service through the gateway);
@@ -88,8 +89,15 @@ as `?token=`. So:
 **FR7 — Catalog entry** `catalog/sowel-matter.json`, in the format of Sowel's `services/registry.json`:
 `network: "host"`, `user: "1000:1000"`, volume `data` at `/app/data`, `backup: false`, `sowelApi: true`,
 `secrets: [{ key: "ui" }]`, `ui: { port: 8083, path: "/", websocket: true, tokenSecret: "ui" }`, health `tcp` 8083, env
-`SOWEL_URL={{sowel.url}}`, `UI_TOKEN={{secrets.ui}}`, `SOWEL_TOKEN` (the coming `{{sowel.token}}`, a TODO), image
-`ghcr.io/adn-dev-adrien/sowel-matter` by digest (so it needs a tag first: owner's decision).
+`SOWEL_URL={{sowel.url}}`, `UI_TOKEN={{secrets.ui}}`, `SOWEL_TOKEN` (the coming `{{sowel.token}}`: the catalog install waits for it, compose until then), image
+`ghcr.io/adn-dev-adrien/sowel-matter` by digest (so it needs a tag first: owner's decision), `sowelVersion` a `>=` placeholder
+(`>=1.101.0`) to set to the first release with intents and `sowelApi`. The file carries no `_todo` key (Sowel's validator
+rejects it); the open points (digest, `owner`, `version`) are in the README.
+
+**FR7b — Matter-layer translations.** A gate takes only `open` and `close` from Sowel. Go-to-position 0 (fully open) is
+`open`, 10000 (fully closed) is `close`; anything between and Stop fail as a Matter command, no request sent. On/off is read
+like Sowel's Toggle: any `light_state` reading on means on; no reading at all is unknown. The Sowel socket is pinged every
+30 s (dropped after 10 s of silence); a 401 on an order drops the socket, a 403 refuses the token only on `token_scope`.
 
 **FR8 — The recipe is retired.** `sowel-recipe-matter` is archived with a README that points here; no release.
 

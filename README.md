@@ -15,7 +15,7 @@ Not covered: dimming, colour, thermostats, sensors, locks, Thread, Bluetooth pai
 
 ## Install
 
-**From Sowel's catalog** (when the entry is published): Administration, Services, Sowel Matter, Install. Sowel gives the service its address and the page's secret, and shows the page under the service. The draft entry is [`catalog/sowel-matter.json`](catalog/sowel-matter.json); until Sowel can hand a service an API token, `SOWEL_TOKEN` is set by hand.
+**From Sowel's catalog: not yet.** The catalog install waits for `{{sowel.token}}`, which Sowel does not give a service yet (it comes with the assistant token, PR mchacher/sowel#1477). Until then, install by Docker Compose, below. The draft entry is [`catalog/sowel-matter.json`](catalog/sowel-matter.json): it has no `SOWEL_TOKEN` yet and its digest is a placeholder. Its `sowelVersion` (`>=1.101.0`) is a placeholder too: set it to the first Sowel release that ships intents and `sowelApi` services. Once published: Administration, Services, Sowel Matter, Install; Sowel gives the service its address and the page's secret and shows the page under the service. Open points for the owner and Marc: the image digest, `owner` (`adn-dev-adrien` is not an official owner for Sowel's validator today), and `version`/`upstreamVersion` (set by the release process).
 
 **By hand with Docker Compose** (see [`docker-compose.example.yml`](docker-compose.example.yml)):
 
@@ -31,7 +31,7 @@ Not covered: dimming, colour, thermostats, sensors, locks, Thread, Bluetooth pai
      environment:
        SOWEL_URL: http://localhost:3000
        SOWEL_TOKEN: swa_...
-       UI_TOKEN: a-long-random-secret
+       UI_TOKEN: <output of: openssl rand -hex 32>
      volumes:
        - ./sowel-matter/data:/app/data
    ```
@@ -44,7 +44,7 @@ Not covered: dimming, colour, thermostats, sensors, locks, Thread, Bluetooth pai
 | --- | --- | --- |
 | `SOWEL_URL` | required | Sowel's address, as this container reaches it |
 | `SOWEL_TOKEN` | required | the API token; never logged, never on the page |
-| `UI_TOKEN` | none | the secret the page's socket requires (`?token=`). Always set it: without it anyone who reaches the port can pair and reset |
+| `UI_TOKEN` | required | the secret the page's socket requires (`?token=`), 24 characters or more: generate it with `openssl rand -hex 32`. The service **refuses to start** (log line, exit 1) when it is missing, shorter, or still a placeholder from an example |
 | `PORT` | `8083` | the web page |
 | `MATTER_PORT` | `5540` | Matter; Alexa only looks for 5540 |
 | `ALLOWED_HOSTS` | none | extra host names the page may be reached by (comma separated) |
@@ -87,6 +87,13 @@ To the service:
 | `{ "type": "pairing", "action": "open" }` | open pairing for 10 minutes (`"close"` closes it, `"reset"` erases the pairing) |
 
 Any message may carry a `reqId` (string or number). The service answers `{ "type": "result", "reqId": ..., "ok": true }` or `{ "type": "result", "reqId": ..., "ok": false, "error": "<code>", "message": "..." }`, then pushes the new state to every open page. Error codes: `invalid`, `unknown_equipment`, `name_too_long`, `name_taken` (with `name` and `with: { name, zone }`), `internal`.
+
+## Good to know
+
+- **On/off state.** A light is read like Sowel's own Toggle does: on when any of its `light_state` readings is on, so a multi-channel light agrees in Matter and in Sowel. A light with no state reading can only be turned on by Toggle (Sowel treats unknown as off).
+- **Gates.** Sowel's gate takes only open and close. A go-to-position from Alexa at fully open or fully closed becomes that order; any position in between, and Stop, are refused as a Matter failure without any request to Sowel.
+- **Sowel socket.** The service pings Sowel every 30 s and reconnects when nothing comes back within 10 s. A 401 on an order drops the socket so the reconnect re-checks the token; a 403 counts as a refused token only when Sowel says `token_scope`.
+- **Known limits (documented, not fixed).** A failed `subscribe` is not retried on its own (the reconnect resubscribes); zone names are read with the list, so a zone rename shows after the next list reload.
 
 ## Pairing in the Alexa app
 
