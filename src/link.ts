@@ -8,6 +8,8 @@ const REQUEST_TIMEOUT_MS = 5000;
 const FIRST_RETRY_MS = 500;
 const MAX_RETRY_MS = 30_000;
 const WARN_EVERY_MS = 60_000;
+const PING_EVERY_MS = 30_000;
+const PONG_WITHIN_MS = 10_000;
 
 /** Sowel's equipment type -> the Matter device it becomes. Anything else is not offered. */
 const KIND_OF_TYPE: Record<string, Kind> = {
@@ -51,6 +53,9 @@ export interface LinkOptions {
   url: string;
   token: string;
   log: Logger;
+  /** Keepalive on the socket: ping every `pingMs`, drop it when nothing comes back within `pongMs`. */
+  pingMs?: number;
+  pongMs?: number;
 }
 
 interface Binding {
@@ -92,6 +97,8 @@ export class Link extends EventEmitter implements Orders {
   private readonly base: string;
   private readonly token: string;
   private readonly log: Logger;
+  private readonly pingMs: number;
+  private readonly pongMs: number;
   private readonly raw = new Map<string, Raw>();
   private zones = new Map<string, string>();
   private socket: WebSocket | undefined;
@@ -106,6 +113,8 @@ export class Link extends EventEmitter implements Orders {
     super();
     this.log = opts.log;
     this.token = opts.token;
+    this.pingMs = opts.pingMs ?? PING_EVERY_MS;
+    this.pongMs = opts.pongMs ?? PONG_WITHIN_MS;
     this.base = opts.url.replace(/\/+$/, "");
     this.connect();
   }
@@ -119,6 +128,7 @@ export class Link extends EventEmitter implements Orders {
     const ws = new WebSocket(`${this.base.replace(/^http/, "ws")}/ws`, { headers: this.headers(), handshakeTimeout: REQUEST_TIMEOUT_MS });
     this.socket = ws;
     ws.on("open", () => {
+      this.keepalive(ws);
       ws.send(JSON.stringify({ type: "subscribe", topics: ["equipments"] }));
       // The socket first, then the list: nothing that changes in between is missed.
       this.load().then(
@@ -147,6 +157,26 @@ export class Link extends EventEmitter implements Orders {
     ws.on("close", (code) => {
       if (code === 4001) this.refused = true; // Sowel closes a refused token after the handshake
       this.down(ws);
+    });
+  }
+
+  /** Sowel answers `{"type":"ping"}` with a pong; a socket that stays silent after one is dead, not just quiet. */
+  private keepalive(ws: WebSocket): void {
+    let waiting: NodeJS.Timeout | undefined;
+    const every = setInterval(() => {
+      if (ws.readyState !== WebSocket.OPEN || waiting) return;
+      ws.send(JSON.stringify({ type: "ping" }));
+      waiting = setTimeout(() => ws.terminate(), this.pongMs);
+      waiting.unref();
+    }, this.pingMs);
+    every.unref();
+    ws.on("message", () => {
+      clearTimeout(waiting);
+      waiting = undefined;
+    });
+    ws.on("close", () => {
+      clearInterval(every);
+      clearTimeout(waiting);
     });
   }
 
@@ -241,6 +271,7 @@ export class Link extends EventEmitter implements Orders {
       else if (e.type === "equipment.removed") {
         changed = this.raw.delete(e.equipmentId) || changed;
         this.build(e.equipmentId);
+        if (this.loading) this.dirty = true; // the list being read may still hold it
       } else if (this.loading) {
         this.dirty = true; // the list being read may predate this event
       } else if (e.type === "equipment.data.changed") {
@@ -287,10 +318,12 @@ export class Link extends EventEmitter implements Orders {
     const value = (...cats: string[]) => r.bindings.find((b) => b.category !== undefined && cats.includes(b.category))?.value;
     const pos = value("shutter_position");
     const gate = value("gate_state");
-    const light = value("light_state") ?? r.bindings.find((b) => b.alias === "state")?.value;
+    // Like Sowel's toggle: a light with several channels is on when any channel is.
+    const lights = r.bindings.filter((b) => b.category === "light_state");
+    const readings = lights.length ? lights : r.bindings.filter((b) => b.alias === "state");
     this.states.set(id, {
       reachable: capable && r.status !== "offline",
-      on: light === undefined || light === null ? null : isOn(light),
+      on: readings.every((b) => b.value == null) ? null : readings.some((b) => isOn(b.value)),
       position: typeof pos === "number" && pos >= 0 && pos <= 100 ? pos : null,
       gate: gate === "open" || gate === "closed" ? gate : null,
     });
@@ -325,7 +358,16 @@ export class Link extends EventEmitter implements Orders {
         body: JSON.stringify(body),
         signal: AbortSignal.any([abort.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
       });
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
+        this.refused = true;
+        this.emit("change");
+        this.socket?.terminate(); // the reconnect re-checks the token and clears this when it is good again
+        return { success: false, error: "Sowel refused the token" };
+      }
+      if (res.status === 403) {
+        // Only a token too narrow for the route is the token's fault; any other 403 is this command's.
+        const body = (await res.json().catch(() => null)) as { code?: unknown } | null;
+        if (body?.code !== "token_scope") return { success: false, error: "Sowel refused this order" };
         this.refused = true;
         this.emit("change");
         return { success: false, error: "Sowel refused the token" };

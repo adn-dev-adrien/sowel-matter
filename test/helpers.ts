@@ -78,6 +78,12 @@ export class FakeSowel {
   /** Sockets that sent `subscribe`. */
   readonly subscribed = new Set<WebSocket>();
   port = 0;
+  /** While set, the equipment list is answered (from a snapshot taken at the request) only once it resolves. */
+  holdList: Promise<void> | null = null;
+  /** Equipment list requests received. */
+  listRequests = 0;
+  /** Do not answer `{"type":"ping"}`. */
+  mute = false;
   /** `Authorization` headers seen on the socket handshake. */
   readonly handshakes: (string | undefined)[] = [];
 
@@ -98,6 +104,7 @@ export class FakeSowel {
         if (req.headers.authorization !== `Bearer ${this.token}`) return ws.close(4001, "Invalid token");
         ws.on("message", (d) => {
           const m = JSON.parse(d.toString()) as { type?: string; topics?: string[] };
+          if (m.type === "ping" && !this.mute) ws.send(JSON.stringify({ type: "pong" }));
           if (m.type === "subscribe" && m.topics?.includes("equipments")) this.subscribed.add(ws);
         });
         ws.on("close", () => this.subscribed.delete(ws));
@@ -141,7 +148,12 @@ export class FakeSowel {
     };
     if (req.headers.authorization !== `Bearer ${this.token}`) return json(401, { error: "Unauthorized" });
     const path = req.url ?? "";
-    if (req.method === "GET" && path === "/api/v1/equipments") return json(200, this.list.map((e) => this.equipment(e)));
+    if (req.method === "GET" && path === "/api/v1/equipments") {
+      this.listRequests++;
+      const snapshot = this.list.map((e) => this.equipment(e));
+      void (this.holdList ?? Promise.resolve()).then(() => json(200, snapshot));
+      return;
+    }
     if (req.method === "GET" && path === "/api/v1/zones") {
       return json(200, [{ id: "z-root", name: "Maison", children: [...new Set(this.list.map((e) => e.zone))].map((z) => ({ id: `z-${z}`, name: z, children: [] })) }]);
     }
@@ -169,6 +181,11 @@ export class FakeSowel {
   equipments(list: SimpleEquipment[]): void {
     this.list = list;
     this.emit([{ type: "equipment.updated", equipment: { id: list[0]?.id ?? "none" } }]);
+  }
+  /** Sowel drops an equipment and says so. */
+  remove(id: string): void {
+    this.list = this.list.filter((e) => e.id !== id);
+    this.emit([{ type: "equipment.removed", equipmentId: id }]);
   }
   /** Sets the state of an equipment and tells the subscribers what changed. */
   state(id: string, s: SimpleState): void {

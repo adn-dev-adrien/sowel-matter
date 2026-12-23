@@ -75,6 +75,81 @@ describe("what Sowel gives", () => {
   });
 });
 
+describe("the token on an order", () => {
+  it("a 401 marks it refused AND drops the socket: the reconnect re-checks and clears it", async () => {
+    sowel.list = [LIGHT];
+    await start();
+    await until(() => link.online);
+    sowel.respond = () => ({ status: 401, body: { error: "Unauthorized" } });
+    expect(await link.send(LIGHT.id, "on")).toMatchObject({ success: false });
+    expect(link.refused).toBe(true);
+    await until(() => !link.online, 5000, "socket dropped");
+    await until(() => link.online && !link.refused, 20000, "re-checked");
+    expect(sowel.handshakes.length).toBe(2);
+  }, 30000);
+
+  it("a 403 is the token's fault only when the body says token_scope", async () => {
+    sowel.list = [LIGHT];
+    await start();
+    await until(() => link.online);
+    sowel.respond = () => ({ status: 403, body: { error: "Forbidden" } });
+    expect(await link.send(LIGHT.id, "on")).toMatchObject({ success: false });
+    expect(link.refused).toBe(false);
+    expect(link.online).toBe(true);
+    sowel.respond = () => ({ status: 403, body: { code: "token_scope" } });
+    await link.send(LIGHT.id, "on");
+    expect(link.refused).toBe(true);
+  });
+});
+
+describe("the socket", () => {
+  it("an equipment removed while the list is being read stays removed", async () => {
+    sowel.list = [LIGHT, SHUTTER];
+    await start();
+    await until(() => link.online);
+    let release!: () => void;
+    sowel.holdList = new Promise<void>((r) => (release = r));
+    const before = sowel.listRequests;
+    sowel.equipments([LIGHT, SHUTTER]); // Sowel says something changed: the list is read again
+    await until(() => sowel.listRequests > before, 5000, "list requested");
+    sowel.remove(SHUTTER.id); // while that (stale) answer is on its way
+    await until(() => !link.equipments!.has(SHUTTER.id), 5000, "removed");
+    sowel.holdList = null;
+    release();
+    await until(() => sowel.listRequests >= before + 2, 5000, "read once more");
+    await new Promise((r) => setTimeout(r, 200));
+    expect(link.equipments!.has(SHUTTER.id)).toBe(false);
+  });
+
+  it("a socket that stops answering pings is dropped and replaced", async () => {
+    sowel.list = [LIGHT];
+    await start();
+    await link.close();
+    link = new Link({ url: sowel.url, token: TOKEN, log: createLogger(() => {}), pingMs: 50, pongMs: 50 });
+    await until(() => link.online);
+    sowel.mute = true;
+    await until(() => sowel.handshakes.length >= 3, 8000, "reconnected after the silence");
+  });
+});
+
+describe("on/off reading", () => {
+  it("a light with several channels is on when any channel is", async () => {
+    sowel.list = [LIGHT];
+    const raw = sowel as unknown as { equipment: (e: unknown) => object };
+    const original = raw.equipment.bind(sowel);
+    raw.equipment = (e) => ({
+      ...original(e),
+      dataBindings: [
+        { alias: "l1", category: "light_state", value: "OFF" },
+        { alias: "l2", category: "light_state", value: "ON" },
+      ],
+    });
+    await start();
+    await until(() => link.online);
+    expect(link.states.get(LIGHT.id)!.on).toBe(true);
+  });
+});
+
 describe("the token", () => {
   it("a refused token makes everything unreachable, says so, and never appears in a log", async () => {
     sowel.list = [LIGHT];
